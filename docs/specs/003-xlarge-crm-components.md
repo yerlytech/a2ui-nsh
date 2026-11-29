@@ -1,5 +1,5 @@
 ---
-status: approved
+status: done
 approved: 2026-11-23 (the owner: "Evet, spekleri onaylıyorum")
 date: 2026-11-23
 ---
@@ -68,7 +68,7 @@ server sent it, so the renderers are measured against what xlarge emits.
       then sends `crm.open_deal`, the filter and the search ask `crm.deals`.
 - [x] `just lint`, `just test`, and `just conformance` pass.
 - [x] `docs/catalog-parity.md` lists coverage before and after.
-- [ ] Maintainer approval.
+- [x] Maintainer approval (2026-11-29).
 
 ## Round 2 (night spec 028)
 

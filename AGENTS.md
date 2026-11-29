@@ -61,3 +61,13 @@ affects those targets.
   protocol must also keep `just conformance` green.
 - Update `docs/` in the same change when commands, behavior, or supported
   targets change.
+
+## For coding agents
+
+- `just conformance` needs the upstream A2UI checkout in `target/refs/google-A2UI`
+  (pin in the Justfile). In a fresh worktree it is missing: run `just nsh-check-latest`
+  or set `A2UI_CONFORMANCE_ROOT`, or say it was not run.
+- Timing tests (xlarge `Toast`, anything with `toastMs`) can fail under load:
+  `just test-repeat-loaded <file>` before calling it flaky.
+- One file: `nsh test <path>`; the full `just test` only at the end. Output to a file, read the tail.
+- Accept-by-cherry-pick: keep commits small and self-contained; do not merge or rebase main.
