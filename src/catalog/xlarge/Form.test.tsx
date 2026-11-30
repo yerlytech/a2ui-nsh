@@ -293,4 +293,184 @@ describe("xlarge catalog Form", () => {
       { name: "save", sourceComponentId: "root", context: {} },
     ]);
   });
+
+  test("a bound version is read at submit time with the field values", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages(
+          "s_form_version",
+          [
+            { id: "root", component: "Form", submit: "save", submitLabel: "Save", version: { "@path": "/item/version" }, children: ["title"] },
+            { id: "title", component: "Field", field: "title", input: "text", label: "f.title" },
+          ],
+          { item: { version: 3 } },
+        ),
+        WORDS,
+      ),
+    );
+    await app.type("id:s_form_version:title", "Fleet");
+    await app.host.send("a2ui.message", {
+      version: "1.0",
+      updateDataModel: { surfaceId: "s_form_version", path: "/item/version", value: 4 },
+    });
+    await app.press("id:s_form_version:root:submit");
+    expect(sentActions(app)).toEqual([
+      { name: "save", sourceComponentId: "root", context: { title: "Fleet", version: 4 } },
+    ]);
+  });
+
+  test("a literal version is sent as it is", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages("s_form_version_literal", [
+          { id: "root", component: "Form", submit: "save", submitLabel: "Save", version: 7, children: ["title"] },
+          { id: "title", component: "Field", field: "title", input: "text", label: "f.title" },
+        ]),
+        WORDS,
+        { skipValidation: true },
+      ),
+    );
+    expect(reportedErrors(app)).toEqual([]);
+    await app.type("id:s_form_version_literal:title", "Fleet");
+    await app.press("id:s_form_version_literal:root:submit");
+    expect(sentActions(app)).toEqual([
+      { name: "save", sourceComponentId: "root", context: { title: "Fleet", version: 7 } },
+    ]);
+  });
+
+  test("without a version the sent context has no version key", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages("s_form_no_version", [
+          { id: "root", component: "Form", submit: "save", submitLabel: "Save", children: ["title"] },
+          { id: "title", component: "Field", field: "title", input: "text", label: "f.title" },
+        ]),
+        WORDS,
+      ),
+    );
+    await app.type("id:s_form_no_version:title", "Fleet");
+    await app.press("id:s_form_no_version:root:submit");
+    expect(sentActions(app)).toEqual([
+      { name: "save", sourceComponentId: "root", context: { title: "Fleet" } },
+    ]);
+  });
+
+  test("when false hides the form and a true value shows it", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages(
+          "s_form_when",
+          [
+            { id: "root", component: "Form", submit: "save", submitLabel: "Save", when: { "@path": "/item/open" } },
+          ],
+          { item: {} },
+        ),
+        WORDS,
+      ),
+    );
+    expect(app.count("id:s_form_when:root")).toBe(0);
+    await app.host.send("a2ui.message", {
+      version: "1.0",
+      updateDataModel: { surfaceId: "s_form_when", path: "/item/open", value: true },
+    });
+    expect(app.count("id:s_form_when:root")).toBe(1);
+    expect(app.shows("id:s_form_when:root:submit")).toBe(true);
+  });
+
+  test("an unless that holds a value hides the form", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages(
+          "s_form_unless",
+          [
+            { id: "root", component: "Form", submit: "save", submitLabel: "Save", unless: { "@path": "/item/archived" } },
+          ],
+          { item: { archived: true } },
+        ),
+        WORDS,
+      ),
+    );
+    expect(app.count("id:s_form_unless:root")).toBe(0);
+  });
+
+  test("a pair guarded by one path shows exactly one form and flips with the data", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages(
+          "s_form_pair",
+          [
+            { id: "root", component: "Card", children: ["put", "bring"] },
+            { id: "put", component: "Form", submit: "put_away", submitLabel: "Save", unless: { "@path": "/item/archived" } },
+            { id: "bring", component: "Form", submit: "bring_back", submitLabel: "Save", when: { "@path": "/item/archived" } },
+          ],
+          { item: {} },
+        ),
+        WORDS,
+      ),
+    );
+    expect(app.count("id:s_form_pair:put")).toBe(1);
+    expect(app.count("id:s_form_pair:bring")).toBe(0);
+    await app.host.send("a2ui.message", {
+      version: "1.0",
+      updateDataModel: { surfaceId: "s_form_pair", path: "/item/archived", value: true },
+    });
+    expect(app.count("id:s_form_pair:put")).toBe(0);
+    expect(app.count("id:s_form_pair:bring")).toBe(1);
+  });
+
+  test("a dialog form opener follows the same guard", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages(
+          "s_form_dlg_guard",
+          [
+            { id: "root", component: "Form", dialog: true, title: "act.add", submit: "add", when: { "@path": "/item/open" } },
+          ],
+          { item: {} },
+        ),
+        WORDS,
+      ),
+    );
+    expect(app.count("id:s_form_dlg_guard:root")).toBe(0);
+    expect(app.count("id:s_form_dlg_guard:root:open")).toBe(0);
+    await app.host.send("a2ui.message", {
+      version: "1.0",
+      updateDataModel: { surfaceId: "s_form_dlg_guard", path: "/item/open", value: true },
+    });
+    expect(app.count("id:s_form_dlg_guard:root")).toBe(1);
+    expect(app.shows("id:s_form_dlg_guard:root:open")).toBe(true);
+  });
+
+  test("confirm and after still work with a version", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages(
+          "s_form_confirm_version",
+          [
+            { id: "root", component: "Form", submit: "save", submitLabel: "Save", confirm: true, after: "done", version: { "@path": "/item/version" }, children: ["title"] },
+            { id: "title", component: "Field", field: "title", input: "text", label: "f.title" },
+          ],
+          { item: { version: 5 } },
+        ),
+        WORDS,
+      ),
+    );
+    await app.type("id:s_form_confirm_version:title", "Fleet");
+    await app.press("id:s_form_confirm_version:root:submit");
+    expect(app.shows("id:s_form_confirm_version:root:ask")).toBe(true);
+    expect(sentActions(app)).toEqual([]);
+    await app.press("id:s_form_confirm_version:root:ask:yes");
+    expect(sentActions(app)).toEqual([
+      { name: "save", sourceComponentId: "root", context: { title: "Fleet", version: 5 } },
+      { name: "screen:done", sourceComponentId: "root", context: {} },
+    ]);
+  });
 });

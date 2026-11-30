@@ -16,6 +16,11 @@
  * form, through the same dispatcher a Basic Catalog `Button` uses. A `dialog`
  * form is closed behind a button named by its `title` until pressed, and
  * closes again after a send.
+ *
+ * The submitted context also carries `version` when the form declares one: a
+ * data binding is read at submit time, a literal goes as it is, and an absent
+ * or null one adds nothing (`actionContext`). The whole form, dialog opener
+ * included, follows `when` and `unless` as `guardShown` says.
  */
 
 import { Text, View, computed, signal, type JSX } from "nsh";
@@ -35,10 +40,13 @@ import { AskPanel, sendXlargeActionWithAfter } from "./ask";
 import {
   FormDraftContext,
   createFormDraft,
+  readGuard,
   type ResolvedXlargeOptions,
 } from "./context";
 import {
+  actionContext,
   askStep,
+  guardShown,
   heldValues,
   missingRequired,
   type FieldSpec,
@@ -104,8 +112,11 @@ export function createXlargeForm(
     const dialogProp = props.bridge.prop("dialog");
     const contextProp = props.bridge.prop("context");
     const rowProp = props.bridge.prop("row");
+    const whenProp = props.bridge.prop("when");
+    const unlessProp = props.bridge.prop("unless");
 
     const children = computed(() => extractChildNodes(childrenProp()));
+    const shown = computed(() => guardShown(readGuard(whenProp()), readGuard(unlessProp())));
     const title = computed(() => {
       const code = unwrapOptionalString(titleProp());
       return code !== undefined ? options.translate(code) : undefined;
@@ -140,6 +151,13 @@ export function createXlargeForm(
       }
       const fields = collectFieldSpecs(props.node);
       const held = heldValues(fields, draft.values());
+      const read = (path: string): unknown =>
+        props.store.dataSignal(path, props.node.dataPath)();
+      const version = actionContext(
+        undefined,
+        read,
+        props.store.surface.components.get(props.node.componentId)?.properties["version"],
+      );
 
       let payload: {
         readonly name: string;
@@ -154,14 +172,14 @@ export function createXlargeForm(
           return;
         }
         const base = isObject(tableProps["searchInput"]) ? tableProps["searchInput"] : {};
-        payload = { name: searchAction, context: { ...base, ...held } };
+        payload = { name: searchAction, context: { ...base, ...held, ...version } };
       } else {
         const submit = unwrapOptionalString(submitProp());
         if (submit === undefined) {
           return;
         }
         const given = isObject(contextProp()) ? (contextProp() as Record<string, unknown>) : {};
-        payload = { name: submit, context: { ...given, ...held } };
+        payload = { name: submit, context: { ...given, ...held, ...version } };
       }
 
       sending.set(true);
@@ -199,76 +217,78 @@ export function createXlargeForm(
     };
 
     return (
-      <View testID={props.testId} class="gap-3">
-        <If when={isDialog() && !open()}>
-          <Button
-            testID={`${props.testId}:open`}
-            accessibilityLabel={title() ?? submitLabel()}
-            class={PRIMARY_BUTTON}
-            onPress={() => open.set(true)}
-          >
-            <Text class="text-sm font-medium text-primary-foreground">
-              {title() ?? submitLabel()}
-            </Text>
-          </Button>
-        </If>
-        <If when={showBody()}>
-          <View
-            testID={`${props.testId}:body`}
-            class={isDialog() ? "gap-3 rounded-(--radius) border border-border bg-card p-4" : "gap-3"}
-            role={isDialog() ? "dialog" : "group"}
-            accessibilityLabel={title()}
-          >
-            <If when={isDialog() && title() !== undefined}>
-              <Text testID={`${props.testId}:title`} role="header" class="text-base font-semibold text-foreground">
-                {title() ?? ""}
+      <If when={shown()}>
+        <View testID={props.testId} class="gap-3">
+          <If when={isDialog() && !open()}>
+            <Button
+              testID={`${props.testId}:open`}
+              accessibilityLabel={title() ?? submitLabel()}
+              class={PRIMARY_BUTTON}
+              onPress={() => open.set(true)}
+            >
+              <Text class="text-sm font-medium text-primary-foreground">
+                {title() ?? submitLabel()}
               </Text>
-            </If>
-            <FormDraftContext.Provider value={draft}>
-              <View class={rowProp() === true ? "flex-row flex-wrap gap-3" : "gap-3"}>
-                <Each of={children()} key={(child) => child.id}>
-                  {(child) => props.renderNode(child())}
-                </Each>
-              </View>
-            </FormDraftContext.Provider>
-            <View class="flex-row gap-2">
-              <Button
-                testID={`${props.testId}:submit`}
-                accessibilityLabel={submitLabel()}
-                disabled={sending() || asking()}
-                class={PRIMARY_BUTTON}
-                onPress={() => step("press")}
-              >
-                <Text class="text-sm font-medium text-primary-foreground">{submitLabel()}</Text>
-              </Button>
-              <If when={isDialog()}>
+            </Button>
+          </If>
+          <If when={showBody()}>
+            <View
+              testID={`${props.testId}:body`}
+              class={isDialog() ? "gap-3 rounded-(--radius) border border-border bg-card p-4" : "gap-3"}
+              role={isDialog() ? "dialog" : "group"}
+              accessibilityLabel={title()}
+            >
+              <If when={isDialog() && title() !== undefined}>
+                <Text testID={`${props.testId}:title`} role="header" class="text-base font-semibold text-foreground">
+                  {title() ?? ""}
+                </Text>
+              </If>
+              <FormDraftContext.Provider value={draft}>
+                <View class={rowProp() === true ? "flex-row flex-wrap gap-3" : "gap-3"}>
+                  <Each of={children()} key={(child) => child.id}>
+                    {(child) => props.renderNode(child())}
+                  </Each>
+                </View>
+              </FormDraftContext.Provider>
+              <View class="flex-row gap-2">
                 <Button
-                  testID={`${props.testId}:cancel`}
-                  accessibilityLabel={options.cancelLabel}
-                  class={SECONDARY_BUTTON}
-                  onPress={() => {
-                    draft.reset();
-                    open.set(false);
-                  }}
+                  testID={`${props.testId}:submit`}
+                  accessibilityLabel={submitLabel()}
+                  disabled={sending() || asking()}
+                  class={PRIMARY_BUTTON}
+                  onPress={() => step("press")}
                 >
-                  <Text class="text-sm text-secondary-foreground">{options.cancelLabel}</Text>
+                  <Text class="text-sm font-medium text-primary-foreground">{submitLabel()}</Text>
                 </Button>
+                <If when={isDialog()}>
+                  <Button
+                    testID={`${props.testId}:cancel`}
+                    accessibilityLabel={options.cancelLabel}
+                    class={SECONDARY_BUTTON}
+                    onPress={() => {
+                      draft.reset();
+                      open.set(false);
+                    }}
+                  >
+                    <Text class="text-sm text-secondary-foreground">{options.cancelLabel}</Text>
+                  </Button>
+                </If>
+              </View>
+              <If when={asking()}>
+                <AskPanel
+                  testId={`${props.testId}:ask`}
+                  question={options.confirmQuestion}
+                  yesLabel={submitLabel()}
+                  cancelLabel={options.cancelLabel}
+                  busy={sending()}
+                  onYes={() => step("yes")}
+                  onCancel={() => step("cancel")}
+                />
               </If>
             </View>
-            <If when={asking()}>
-              <AskPanel
-                testId={`${props.testId}:ask`}
-                question={options.confirmQuestion}
-                yesLabel={submitLabel()}
-                cancelLabel={options.cancelLabel}
-                busy={sending()}
-                onYes={() => step("yes")}
-                onCancel={() => step("cancel")}
-              />
-            </If>
-          </View>
-        </If>
-      </View>
+          </If>
+        </View>
+      </If>
     );
   };
 }

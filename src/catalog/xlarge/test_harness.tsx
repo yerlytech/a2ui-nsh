@@ -6,6 +6,8 @@
  * - `messages`: the A2UI messages to process at startup;
  * - `translations`: optional i18n code → words map (missing codes show as-is);
  * - `strictMode`: optional, validates every message strictly;
+ * - `skipValidation`: optional, skips schema validation (for a renderer tested
+ *   with a value the catalog schema refuses).
  * - `toastMs`: optional, how long a `Toast` shows (the renderer option);
  * - `manualTimers`: optional, Toast and Field suggestion timers run on a manual
  *   clock (the `timers` renderer option) that `a2ui.advance` (milliseconds)
@@ -142,6 +144,7 @@ function XlargeHarnessApp(): JSX.Element {
     catalogs,
     functionRegistry: FunctionRegistry.withBasicV1(),
     strictMode: params["strictMode"] === true,
+    skipValidation: params["skipValidation"] === true,
     nowIso: () => "2026-11-23T00:00:00.000Z",
     onAction: (envelope) => safePost("a2ui.action", envelope),
     onError: (envelope) => safePost("a2ui.error", envelope),
