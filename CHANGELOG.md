@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- xlarge `Form` reads `confirm` (asks first; only yes sends and no keeps the draft) and `after` (a successful send follows `screen:<after>` with an empty context), matching captured xlarge forms.
 - xlarge `Table` reads four column properties the 2026-11-24 captures send: `tones` (the cell's colour by raw value or `toneField`, in Chart's tone words, with the text still shown), `unitField` (the row's unit after a non-empty value), `below` (a muted second line from another row field) and `until` with `format: "range"` (`"low – high"`, `"≥ low"`, `"≤ high"` or nothing, each end through the decimal format from its text). `Detail` reads `unitField` and `tones` in `rows` through the same cell code; `Preview` lists named draft fields, not columns.
 - xlarge `Field` draws `input: "flag"` as a checkbox and `input: "records"` as a checkbox per row under `/<from>`; the draft holds a boolean for a flag and the chosen `value` keys in row order, and a required flag is held only by `true` while a required records list needs a choice.
 - `examples/xl-phones/` draws three fictional XL screens (the ERP Customers list and edit form, an xlarge registration `Form`, and an xlarge `Card` summary) on the iOS simulator and the Android emulator. `just run-ios` / `just run-android` boot a device when needed and shut it down after; `phone_walk.test.tsx` covers touch, typing, a single Save tap and a touch scroll, with small screenshots in `docs/assets/phones/`.
