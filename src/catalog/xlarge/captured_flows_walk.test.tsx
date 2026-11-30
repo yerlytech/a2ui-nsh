@@ -156,6 +156,7 @@ describe("xlarge's captured flow screens", () => {
     // confirm: cancel sends nothing; yes sends the draft, then opens `after` as named.
     await app.press("id:stock.adjust_form:root:next");
     expect(app.shows("id:stock.adjust_form:root:ask")).toBe(true);
+    expect(sentActions(app)).toEqual([]);
     await app.press("id:stock.adjust_form:root:ask:cancel");
     expect(sentActions(app)).toEqual([]);
     await app.press("id:stock.adjust_form:root:next");

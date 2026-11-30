@@ -21,14 +21,13 @@ import {
 } from "../../renderer/A2uiSurface";
 import type { A2uiComponentRenderer } from "../../renderer/registry";
 import { extractChildNodes } from "../basic/layout_helpers";
-import { AskPanel, BUTTON_CLASS, BUTTON_TEXT_CLASS, sendXlargeAction } from "./ask";
+import { AskPanel, BUTTON_CLASS, BUTTON_TEXT_CLASS, sendXlargeActionWithAfter } from "./ask";
 import { FormDraftContext, createFormDraft, type ResolvedXlargeOptions } from "./context";
 import { collectFieldSpecs } from "./Form";
 import {
   askStep,
   heldValues,
   missingRequired,
-  screenAction,
   wizardStep,
 } from "./model";
 
@@ -84,16 +83,16 @@ export function createXlargeWizard(
       const held = heldValues(collectFieldSpecs(props.node), draft.values());
       sending.set(true);
       try {
-        const sent = await sendXlargeAction(props, name, held);
-        if (!sent) {
-          return;
-        }
-        draft.reset();
-        page.set(0);
-        const after = screenAction(afterProp());
-        if (after !== undefined) {
-          await sendXlargeAction(props, after, {});
-        }
+        await sendXlargeActionWithAfter(
+          props,
+          name,
+          held,
+          () => afterProp(),
+          () => {
+            draft.reset();
+            page.set(0);
+          },
+        );
       } finally {
         sending.set(false);
       }

@@ -30,7 +30,7 @@ import {
   BUTTON_CLASS,
   BUTTON_FOREGROUND,
   BUTTON_TEXT_CLASS,
-  sendXlargeAction,
+  sendXlargeActionWithAfter,
 } from "./ask";
 import type { ResolvedXlargeOptions } from "./context";
 import {
@@ -38,7 +38,6 @@ import {
   askStep,
   buttonVariant,
   messageText,
-  screenAction,
 } from "./model";
 
 const ICON_SIZE = 18;
@@ -88,11 +87,12 @@ export function createXlargeButton(
       sending.set(true);
       void (async () => {
         try {
-          const sent = await sendXlargeAction(props, name, context);
-          const after = screenAction(unwrapOptionalString(afterProp()));
-          if (sent && after !== undefined) {
-            await sendXlargeAction(props, after, {});
-          }
+          await sendXlargeActionWithAfter(
+            props,
+            name,
+            context,
+            () => unwrapOptionalString(afterProp()),
+          );
         } finally {
           sending.set(false);
         }

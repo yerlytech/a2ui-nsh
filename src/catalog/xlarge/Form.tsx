@@ -9,6 +9,9 @@
  * 3. otherwise sends the `submit` action with what the form holds, plus any
  *    literal `context` the form carries.
  *
+ * With `confirm`, a valid submit asks first and only yes sends. A successful
+ * send follows `after` with an empty context, as xlarge's `Button` does.
+ *
  * Both go out as A2UI 1.0 `action` events (`name`, `context`) sourced from the
  * form, through the same dispatcher a Basic Catalog `Button` uses. A `dialog`
  * form is closed behind a button named by its `title` until pressed, and
@@ -28,13 +31,14 @@ import {
 } from "../../renderer/A2uiSurface";
 import type { A2uiComponentRenderer } from "../../renderer/registry";
 import { extractChildNodes } from "../basic/layout_helpers";
+import { AskPanel, sendXlargeActionWithAfter } from "./ask";
 import {
   FormDraftContext,
   createFormDraft,
   type ResolvedXlargeOptions,
 } from "./context";
 import {
-  eventPayload,
+  askStep,
   heldValues,
   missingRequired,
   type FieldSpec,
@@ -94,6 +98,8 @@ export function createXlargeForm(
     const titleProp = props.bridge.prop("title");
     const submitProp = props.bridge.prop("submit");
     const submitLabelProp = props.bridge.prop("submitLabel");
+    const confirmProp = props.bridge.prop("confirm");
+    const afterProp = props.bridge.prop("after");
     const filtersProp = props.bridge.prop("filters");
     const dialogProp = props.bridge.prop("dialog");
     const contextProp = props.bridge.prop("context");
@@ -110,27 +116,35 @@ export function createXlargeForm(
     const isDialog = computed(() => dialogProp() === true);
     const open = signal(false);
     const showBody = computed(() => !isDialog() || open());
+    const asking = signal(false);
     const sending = signal(false);
 
-    const send = async (): Promise<void> => {
-      if (sending()) {
-        return;
-      }
+    const validate = (): boolean => {
       const fields = collectFieldSpecs(props.node);
-      const values = draft.values();
-      const missing = missingRequired(fields, values);
+      const missing = missingRequired(fields, draft.values());
       if (missing.length > 0) {
         const errors: Record<string, string> = {};
         for (const name of missing) {
           errors[name] = options.requiredMessage;
         }
         draft.errors.set(errors);
-        return;
+        return false;
       }
       draft.errors.set({});
-      const held = heldValues(fields, values);
+      return true;
+    };
 
-      let payload: ReturnType<typeof eventPayload> | undefined;
+    const send = async (): Promise<void> => {
+      if (sending() || !validate()) {
+        return;
+      }
+      const fields = collectFieldSpecs(props.node);
+      const held = heldValues(fields, draft.values());
+
+      let payload: {
+        readonly name: string;
+        readonly context: Record<string, unknown>;
+      } | undefined;
       const filters = unwrapOptionalString(filtersProp());
       if (filters !== undefined) {
         const table = props.store.surface.components.get(filters);
@@ -140,29 +154,47 @@ export function createXlargeForm(
           return;
         }
         const base = isObject(tableProps["searchInput"]) ? tableProps["searchInput"] : {};
-        payload = eventPayload(searchAction, { ...base, ...held });
+        payload = { name: searchAction, context: { ...base, ...held } };
       } else {
         const submit = unwrapOptionalString(submitProp());
         if (submit === undefined) {
           return;
         }
         const given = isObject(contextProp()) ? (contextProp() as Record<string, unknown>) : {};
-        payload = eventPayload(submit, { ...given, ...held });
+        payload = { name: submit, context: { ...given, ...held } };
       }
 
       sending.set(true);
       try {
-        const result = await props.store.resolver.dispatchNodeAction(
-          props.node,
-          payload,
-          { userActivation: true },
+        await sendXlargeActionWithAfter(
+          props,
+          payload.name,
+          payload.context,
+          () => unwrapOptionalString(afterProp()),
+          () => {
+            if (filters === undefined) {
+              draft.reset();
+              open.set(false);
+            }
+          },
         );
-        if (result.kind === "event" && filters === undefined) {
-          draft.reset();
-          open.set(false);
-        }
       } finally {
         sending.set(false);
+      }
+    };
+
+    const step = (which: "press" | "yes" | "cancel"): void => {
+      if (sending()) {
+        return;
+      }
+      const confirm = confirmProp() === true;
+      if (which === "press" && confirm && !validate()) {
+        return;
+      }
+      const next = askStep(which, confirm);
+      asking.set(next.asking);
+      if (next.send) {
+        void send();
       }
     };
 
@@ -203,11 +235,9 @@ export function createXlargeForm(
               <Button
                 testID={`${props.testId}:submit`}
                 accessibilityLabel={submitLabel()}
-                disabled={sending()}
+                disabled={sending() || asking()}
                 class={PRIMARY_BUTTON}
-                onPress={() => {
-                  void send();
-                }}
+                onPress={() => step("press")}
               >
                 <Text class="text-sm font-medium text-primary-foreground">{submitLabel()}</Text>
               </Button>
@@ -225,6 +255,17 @@ export function createXlargeForm(
                 </Button>
               </If>
             </View>
+            <If when={asking()}>
+              <AskPanel
+                testId={`${props.testId}:ask`}
+                question={options.confirmQuestion}
+                yesLabel={submitLabel()}
+                cancelLabel={options.cancelLabel}
+                busy={sending()}
+                onYes={() => step("yes")}
+                onCancel={() => step("cancel")}
+              />
+            </If>
           </View>
         </If>
       </View>

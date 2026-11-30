@@ -197,4 +197,100 @@ describe("xlarge catalog Form", () => {
       { name: "save", sourceComponentId: "root", context: { members: ["u1"] } },
     ]);
   });
+
+  test("confirm asks first and yes sends the draft once", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages("s_form_confirm_yes", [
+          { id: "root", component: "Form", submit: "save", submitLabel: "Save", confirm: true, children: ["title"] },
+          { id: "title", component: "Field", field: "title", input: "text", label: "f.title" },
+        ]),
+        WORDS,
+      ),
+    );
+    await app.type("id:s_form_confirm_yes:title", "Fleet");
+    await app.press("id:s_form_confirm_yes:root:submit");
+    expect(app.shows("id:s_form_confirm_yes:root:ask")).toBe(true);
+    expect(sentActions(app)).toEqual([]);
+
+    await app.press("id:s_form_confirm_yes:root:ask:yes");
+    expect(sentActions(app)).toEqual([
+      { name: "save", sourceComponentId: "root", context: { title: "Fleet" } },
+    ]);
+  });
+
+  test("confirm no sends nothing and keeps typed values", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages("s_form_confirm_no", [
+          { id: "root", component: "Form", submit: "save", submitLabel: "Save", confirm: true, children: ["title"] },
+          { id: "title", component: "Field", field: "title", input: "text", label: "f.title" },
+        ]),
+        WORDS,
+      ),
+    );
+    await app.type("id:s_form_confirm_no:title", "Fleet");
+    await app.press("id:s_form_confirm_no:root:submit");
+    await app.press("id:s_form_confirm_no:root:ask:cancel");
+
+    expect(sentActions(app)).toEqual([]);
+    expect(app.value("id:s_form_confirm_no:title")).toBe("Fleet");
+  });
+
+  test("without confirm a form sends at once", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages("s_form_no_confirm", [
+          { id: "root", component: "Form", submit: "save", submitLabel: "Save", children: ["title"] },
+          { id: "title", component: "Field", field: "title", input: "text", label: "f.title" },
+        ]),
+        WORDS,
+      ),
+    );
+    await app.type("id:s_form_no_confirm:title", "Fleet");
+    await app.press("id:s_form_no_confirm:root:submit");
+
+    expect(app.shows("id:s_form_no_confirm:root:ask")).toBe(false);
+    expect(sentActions(app)).toEqual([
+      { name: "save", sourceComponentId: "root", context: { title: "Fleet" } },
+    ]);
+  });
+
+  test("after follows a send with the named screen and an empty context", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages("s_form_after", [
+          { id: "root", component: "Form", submit: "save", submitLabel: "Save", after: "done" },
+        ]),
+        WORDS,
+      ),
+    );
+    await app.press("id:s_form_after:root:submit");
+
+    expect(sentActions(app)).toEqual([
+      { name: "save", sourceComponentId: "root", context: {} },
+      { name: "screen:done", sourceComponentId: "root", context: {} },
+    ]);
+  });
+
+  test("without after a send follows no screen", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages("s_form_no_after", [
+          { id: "root", component: "Form", submit: "save", submitLabel: "Save" },
+        ]),
+        WORDS,
+      ),
+    );
+    await app.press("id:s_form_no_after:root:submit");
+
+    expect(sentActions(app)).toEqual([
+      { name: "save", sourceComponentId: "root", context: {} },
+    ]);
+  });
 });

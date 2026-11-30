@@ -9,7 +9,7 @@
 import { Text, View, type JSX } from "nsh";
 import { Button } from "nsh/base";
 import type { A2uiComponentProps } from "../../renderer/A2uiSurface";
-import { eventPayload, type ButtonVariant } from "./model";
+import { eventPayload, screenAction, type ButtonVariant } from "./model";
 
 export const BUTTON_CLASS: Readonly<Record<ButtonVariant, string>> = {
   primary:
@@ -55,6 +55,29 @@ export async function sendXlargeAction(
   } catch {
     return false;
   }
+}
+
+/**
+ * Sends an xlarge action and, only when it went out as an event, follows its
+ * `after` screen with an empty context. The callback reads `after` after the
+ * first send resolves, as the client's action handler does.
+ */
+export async function sendXlargeActionWithAfter(
+  props: A2uiComponentProps,
+  name: string,
+  context: Readonly<Record<string, unknown>>,
+  after: () => unknown,
+  onSent?: () => void,
+): Promise<boolean> {
+  const sent = await sendXlargeAction(props, name, context);
+  if (sent) {
+    onSent?.();
+  }
+  const next = screenAction(after());
+  if (sent && next !== undefined) {
+    await sendXlargeAction(props, next, {});
+  }
+  return sent;
 }
 
 export interface AskPanelProps {
