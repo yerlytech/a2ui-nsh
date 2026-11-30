@@ -2218,3 +2218,117 @@ export function conversationAround(value: unknown): ConversationAround {
     unread: held["unread"] === true,
   };
 }
+
+/** The `Table` properties that describe its grouped board. */
+export interface TableBoardSpec {
+  readonly group: string;
+  readonly groupOptions?: unknown;
+  readonly groupColumns?: unknown;
+  readonly groupColumnValue?: unknown;
+  readonly groupColumnLabel?: unknown;
+  readonly groupPrefix?: unknown;
+}
+
+/** One board column, its visible label and the number of cards it holds. */
+export interface TableBoardColumn {
+  readonly value: string;
+  readonly label: string;
+  readonly count: number;
+}
+
+/** A board value's label: its declared label, translated code, or the value itself. */
+export function boardColumnLabel(
+  value: string,
+  prefix: unknown,
+  translate: Translate,
+  declaredLabel?: string,
+): string {
+  if (value === "") {
+    return translate("list.ungrouped");
+  }
+  if (declaredLabel !== undefined && declaredLabel !== "") {
+    return declaredLabel;
+  }
+  return typeof prefix === "string" ? translate(`${prefix}${value}`) : value;
+}
+
+/**
+ * Board columns from `groupOptions`, or non-archived `groupColumns` records,
+ * then further values first seen in the rows. Empty values are the ungrouped column.
+ */
+export function boardColumns(
+  rows: readonly Record<string, unknown>[],
+  spec: TableBoardSpec,
+  translate: Translate,
+): readonly TableBoardColumn[] {
+  if (spec.group === "") {
+    return [];
+  }
+  const values: string[] = [];
+  const declaredLabels = new Map<string, string>();
+  const add = (value: string, label?: string): void => {
+    if (!values.includes(value)) {
+      values.push(value);
+    }
+    if (label !== undefined) {
+      declaredLabels.set(value, label);
+    }
+  };
+  if (Array.isArray(spec.groupOptions)) {
+    for (const option of spec.groupOptions) {
+      add(scalarText(option));
+    }
+  } else {
+    const valueKey = typeof spec.groupColumnValue === "string" ? spec.groupColumnValue : "id";
+    const labelKey = typeof spec.groupColumnLabel === "string" ? spec.groupColumnLabel : "name";
+    for (const row of tableRows(spec.groupColumns)) {
+      if (row["archived"] !== true) {
+        add(scalarText(row[valueKey]), scalarText(row[labelKey]));
+      }
+    }
+  }
+  for (const row of rows) {
+    add(scalarText(row[spec.group]));
+  }
+  return values.map((value) => ({
+    value,
+    label: boardColumnLabel(value, spec.groupPrefix, translate, declaredLabels.get(value)),
+    count: rows.filter((row) => scalarText(row[spec.group]) === value).length,
+  }));
+}
+
+/** A card's title: its configured field, else `name`, `title`, then `id`. */
+export function boardCardTitle(row: Readonly<Record<string, unknown>>, card: unknown): string {
+  const configured = typeof card === "string" && card !== "" ? scalarText(row[card]) : "";
+  for (const value of [configured, scalarText(row["name"]), scalarText(row["title"]), scalarText(row["id"])]) {
+    if (value !== "") {
+      return value;
+    }
+  }
+  return "";
+}
+
+/** The move action body, or `undefined` when the row cannot move to `column`. */
+export function boardMoveBody(
+  row: Readonly<Record<string, unknown>>,
+  group: unknown,
+  move: unknown,
+  moveField: unknown,
+  column: unknown,
+): Record<string, unknown> | undefined {
+  if (
+    typeof group !== "string" ||
+    group === "" ||
+    typeof move !== "string" ||
+    move === "" ||
+    row["id"] === undefined ||
+    row["id"] === null ||
+    row["version"] === undefined ||
+    row["version"] === null ||
+    scalarText(row[group]) === scalarText(column)
+  ) {
+    return undefined;
+  }
+  const field = typeof moveField === "string" && moveField !== "" ? moveField : group;
+  return { id: row["id"], version: row["version"], [field]: scalarText(column) };
+}

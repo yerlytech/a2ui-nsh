@@ -3,6 +3,10 @@ import {
   actionContext,
   appendUnit,
   bindingPath,
+  boardCardTitle,
+  boardColumnLabel,
+  boardColumns,
+  boardMoveBody,
   arrangeContext,
   arrangeField,
   arrangeMoved,
@@ -1074,5 +1078,86 @@ describe("Arrange helpers", () => {
   test("arrangeMoved fills name, place and count", () => {
     expect(arrangeMoved("{name} moved to {at} of {count}", "Note", 2, 5)).toBe("Note moved to 2 of 5");
     expect(arrangeMoved("{at}/{count}: {name} {name}", "X", 1, 1)).toBe("1/1: X X");
+  });
+});
+
+describe("Table board helpers", () => {
+  const translate = (code: string) => code === "list.ungrouped" ? "Ungrouped" : code.toUpperCase();
+
+  test("boardColumns reads stored values from groupOptions in order", () => {
+    expect(boardColumns([{ state: "won" }], { group: "state", groupOptions: ["active", "won"] }, translate)).toEqual([
+      { value: "active", label: "active", count: 0 },
+      { value: "won", label: "won", count: 1 },
+    ]);
+  });
+
+  test("boardColumns reads custom groupColumns keys and skips archived records", () => {
+    expect(boardColumns([], {
+      group: "stage",
+      groupColumns: [
+        { code: "new", caption: "New deals" },
+        { code: "old", caption: "Old deals", archived: true },
+      ],
+      groupColumnValue: "code",
+      groupColumnLabel: "caption",
+      groupPrefix: "stage.",
+    }, translate)).toEqual([{ value: "new", label: "New deals", count: 0 }]);
+  });
+
+  test("boardColumns appends further stored values in first-seen order", () => {
+    expect(boardColumns(
+      [{ state: "won" }, { state: "lost" }, { state: "won" }],
+      { group: "state", groupOptions: ["active"] },
+      translate,
+    ).map((column) => column.value)).toEqual(["active", "won", "lost"]);
+  });
+
+  test("boardColumns labels the empty value as ungrouped", () => {
+    expect(boardColumns([{ state: "" }], { group: "state", groupPrefix: "state." }, translate)).toEqual([
+      { value: "", label: "Ungrouped", count: 1 },
+    ]);
+  });
+
+  test("boardColumnLabel applies groupPrefix when present", () => {
+    expect(boardColumnLabel("won", "crm.state.", translate)).toBe("CRM.STATE.WON");
+  });
+
+  test("boardColumnLabel shows the stored value without groupPrefix", () => {
+    expect(boardColumnLabel("won", undefined, translate)).toBe("won");
+  });
+
+  test("boardCardTitle follows card, name, title and id fallback order", () => {
+    expect(boardCardTitle({ heading: "Configured", name: "Named", title: "Titled", id: "r1" }, "heading")).toBe("Configured");
+    expect(boardCardTitle({ name: "Named", title: "Titled", id: "r1" }, "heading")).toBe("Named");
+    expect(boardCardTitle({ title: "Titled", id: "r1" }, "heading")).toBe("Titled");
+    expect(boardCardTitle({ id: "r1" }, "heading")).toBe("r1");
+  });
+
+  test("boardMoveBody sends the destination under moveField", () => {
+    expect(boardMoveBody({ id: "r1", version: 4, state: "active" }, "state", "deals.move", "stage", "won")).toEqual({
+      id: "r1",
+      version: 4,
+      stage: "won",
+    });
+  });
+
+  test("boardMoveBody falls back to group without moveField", () => {
+    expect(boardMoveBody({ id: "r1", version: 4, state: "active" }, "state", "deals.move", undefined, "won")).toEqual({
+      id: "r1",
+      version: 4,
+      state: "won",
+    });
+  });
+
+  test("boardMoveBody allows no move without a row version", () => {
+    expect(boardMoveBody({ id: "r1", state: "active" }, "state", "deals.move", undefined, "won")).toBeUndefined();
+  });
+
+  test("boardMoveBody allows no move to the same column", () => {
+    expect(boardMoveBody({ id: "r1", version: 4, state: "active" }, "state", "deals.move", undefined, "active")).toBeUndefined();
+  });
+
+  test("boardMoveBody allows no move without a move action", () => {
+    expect(boardMoveBody({ id: "r1", version: 4, state: "active" }, "state", undefined, undefined, "won")).toBeUndefined();
   });
 });
