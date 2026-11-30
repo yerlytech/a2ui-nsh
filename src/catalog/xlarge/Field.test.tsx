@@ -17,6 +17,8 @@ const WORDS = {
   "f.members": "Members",
   "f.note": "Note",
   "f.at": "At",
+  "f.contact": "Contact",
+  "f.named": "Deal for {name}",
   "ex.name": "e.g. Forklift fleet",
   "st.open": "Open",
   "st.closed": "Closed",
@@ -33,7 +35,96 @@ function fieldForm(surfaceId: string, fields: Record<string, unknown>[], data: R
   );
 }
 
+function suggestForm(surfaceId: string) {
+  return fieldForm(surfaceId, [
+    {
+      id: "contact",
+      component: "Field",
+      field: "contact",
+      input: "text",
+      label: "f.contact",
+      suggest: "crm.suggest_contact",
+    },
+  ]);
+}
+
+const MANUAL = { manualTimers: true };
+
 describe("xlarge catalog Field", () => {
+  test("labelParams fills the translated label", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        fieldForm("s_fld_label_params", [
+          {
+            id: "name",
+            component: "Field",
+            field: "name",
+            input: "text",
+            label: "f.named",
+            labelParams: { name: "Forklift fleet" },
+          },
+        ]),
+        WORDS,
+      ),
+    );
+    expect(app.texts()).toContain("Deal for Forklift fleet");
+    expect(app.accessibility("id:s_fld_label_params:name")?.name).toBe("Deal for Forklift fleet");
+  });
+
+  test("labelParams reads bound values and follows data updates", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        fieldForm(
+          "s_fld_label_bound",
+          [
+            {
+              id: "name",
+              component: "Field",
+              field: "name",
+              input: "text",
+              label: "f.named",
+              labelParams: { name: { "@path": "/dealName" } },
+            },
+          ],
+          { dealName: "Forklift fleet" },
+        ),
+        WORDS,
+      ),
+    );
+    expect(app.texts()).toContain("Deal for Forklift fleet");
+    await app.host.send("a2ui.message", {
+      version: "1.0",
+      updateDataModel: {
+        surfaceId: "s_fld_label_bound",
+        path: "/dealName",
+        value: "Warehouse fleet",
+      },
+    });
+    expect(app.texts()).toContain("Deal for Warehouse fleet");
+  });
+
+  test("a missing labelParam leaves its placeholder as Button does", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        fieldForm("s_fld_label_missing", [
+          {
+            id: "name",
+            component: "Field",
+            field: "name",
+            input: "text",
+            label: "f.named",
+            labelParams: {},
+          },
+        ]),
+        WORDS,
+      ),
+    );
+    expect(app.texts()).toContain("Deal for {name}");
+  });
+
   test("text, number (money), note and datetime inputs type into the form's draft", async () => {
     const app = await open(
       HARNESS,
@@ -95,6 +186,104 @@ describe("xlarge catalog Field", () => {
     expect(sentActions(app)).toEqual([
       { name: "save", sourceComponentId: "root", context: { state: "closed" } },
     ]);
+  });
+
+  test("choice optionsAt reads options from its data-model path", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        fieldForm(
+          "s_fld_options_at",
+          [
+            {
+              id: "state",
+              component: "Field",
+              field: "state",
+              input: "choice",
+              label: "f.state",
+              optionsAt: { "@path": "/states" },
+              optionPrefix: "st.",
+            },
+          ],
+          { states: ["open", "closed"] },
+        ),
+        WORDS,
+      ),
+    );
+    await app.press("id:s_fld_options_at:state:trigger");
+    expect(app.texts()).toContain("Open");
+    expect(app.texts()).toContain("Closed");
+    await app.press("text:Closed");
+    await app.press("id:s_fld_options_at:root:submit");
+    expect(sentActions(app)).toEqual([
+      { name: "save", sourceComponentId: "root", context: { state: "closed" } },
+    ]);
+  });
+
+  test("an empty or missing optionsAt path gives no options and no crash", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        fieldForm(
+          "s_fld_options_empty",
+          [
+            {
+              id: "empty",
+              component: "Field",
+              field: "empty",
+              input: "choice",
+              label: "f.state",
+              optionsAt: { "@path": "/empty" },
+            },
+            {
+              id: "missing",
+              component: "Field",
+              field: "missing",
+              input: "choice",
+              label: "f.owner",
+              optionsAt: { "@path": "/missing" },
+            },
+          ],
+          { empty: [] },
+        ),
+        WORDS,
+      ),
+    );
+    expect(reportedErrors(app)).toEqual([]);
+    await app.press("id:s_fld_options_empty:empty:trigger");
+    expect(app.texts()).not.toContain("Open");
+    await app.press("id:s_fld_options_empty:empty:trigger");
+    await app.press("id:s_fld_options_empty:missing:trigger");
+    expect(app.texts()).not.toContain("Open");
+    expect(reportedErrors(app)).toEqual([]);
+  });
+
+  test("optionsAt wins over inline options as xlarge decides", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        fieldForm(
+          "s_fld_options_precedence",
+          [
+            {
+              id: "state",
+              component: "Field",
+              field: "state",
+              input: "choice",
+              label: "f.state",
+              optionsAt: { "@path": "/states" },
+              options: ["closed"],
+              optionPrefix: "st.",
+            },
+          ],
+          { states: ["open"] },
+        ),
+        WORDS,
+      ),
+    );
+    await app.press("id:s_fld_options_precedence:state:trigger");
+    expect(app.texts()).toContain("Open");
+    expect(app.texts()).not.toContain("Closed");
   });
 
   test("record options come from the rows under /<from> and follow data updates", async () => {
@@ -302,6 +491,83 @@ describe("xlarge catalog Field", () => {
     expect(sentActions(app)).toEqual([
       { name: "save", sourceComponentId: "root", context: { members: ["u1", "u3"] } },
     ]);
+  });
+
+  test("suggest under three trimmed characters asks nothing", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(suggestForm("s_suggest_short"), WORDS, MANUAL),
+    );
+    await app.type("id:s_suggest_short:contact", "  ab  ");
+    await app.host.send("a2ui.advance", 1_000);
+    expect(sentActions(app)).toEqual([]);
+  });
+
+  test("suggest asks once after 300 ms with the trimmed query and limit five", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(suggestForm("s_suggest_ask"), WORDS, MANUAL),
+    );
+    await app.type("id:s_suggest_ask:contact", "  Fork  ");
+    await app.host.send("a2ui.advance", 299);
+    expect(sentActions(app)).toEqual([]);
+    await app.host.send("a2ui.advance", 1);
+    expect(sentActions(app)).toEqual([
+      {
+        name: "crm.suggest_contact",
+        sourceComponentId: "contact",
+        context: { query: "Fork", limit: 5 },
+      },
+    ]);
+    await app.host.send("a2ui.advance", 1_000);
+    expect(sentActions(app)).toHaveLength(1);
+  });
+
+  test("a further keystroke cancels the pending suggest ask", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(suggestForm("s_suggest_cancel"), WORDS, MANUAL),
+    );
+    await app.type("id:s_suggest_cancel:contact", "For");
+    await app.host.send("a2ui.advance", 299);
+    await app.type("id:s_suggest_cancel:contact", "t");
+    await app.host.send("a2ui.advance", 1);
+    expect(sentActions(app)).toEqual([]);
+    await app.host.send("a2ui.advance", 299);
+    expect(sentActions(app)).toEqual([
+      {
+        name: "crm.suggest_contact",
+        sourceComponentId: "contact",
+        context: { query: "Fort", limit: 5 },
+      },
+    ]);
+  });
+
+  test("picking a suggestion fills the draft and closes the named keyboard list", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(suggestForm("s_suggest_pick"), WORDS, MANUAL),
+    );
+    await app.type("id:s_suggest_pick:contact", "For");
+    await app.host.send("a2ui.advance", 300);
+    await app.host.send("a2ui.answer", { suggestions: ["Forklift fleet"] });
+    expect(app.accessibility("role:list[Contact]")?.name).toBe("Contact");
+    expect(app.accessibility("role:button[Forklift fleet]")?.name).toBe("Forklift fleet");
+    await app.press("id:s_suggest_pick:contact:suggestion:Forklift fleet");
+    expect(app.value("id:s_suggest_pick:contact")).toBe("Forklift fleet");
+    expect(app.shows("id:s_suggest_pick:contact:suggestions")).toBe(false);
+  });
+
+  test("ignoring a suggestion answer keeps the typed text", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(suggestForm("s_suggest_ignore"), WORDS, MANUAL),
+    );
+    await app.type("id:s_suggest_ignore:contact", "For");
+    await app.host.send("a2ui.advance", 300);
+    await app.host.send("a2ui.answer", { suggestions: ["Forklift fleet"] });
+    expect(app.texts()).toContain("Forklift fleet");
+    expect(app.value("id:s_suggest_ignore:contact")).toBe("For");
   });
 
   test("the flag and each record row have an accessible name", async () => {

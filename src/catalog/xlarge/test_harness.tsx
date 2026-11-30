@@ -7,8 +7,9 @@
  * - `translations`: optional i18n code → words map (missing codes show as-is);
  * - `strictMode`: optional, validates every message strictly;
  * - `toastMs`: optional, how long a `Toast` shows (the renderer option);
- * - `manualTimers`: optional, a `Toast`'s timer runs on a manual clock (the
- *   `timers` renderer option) that `a2ui.advance` (milliseconds) moves;
+ * - `manualTimers`: optional, Toast and Field suggestion timers run on a manual
+ *   clock (the `timers` renderer option) that `a2ui.advance` (milliseconds)
+ *   moves;
  * - `terminal`: optional, draws as a terminal host would (the renderer option);
  * - `fileBase`: optional, an `Image`'s attachment id is drawn from
  *   `fileBase + encodeURIComponent(id)` (the `fileUrl` renderer option);

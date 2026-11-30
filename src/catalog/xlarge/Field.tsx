@@ -4,17 +4,19 @@
  * One input of a `Form`, keyed by `field`. `input` picks the control
  * (`fieldControl`): text, multiline (`note`), email, password, number
  * (`number`, `decimal`, `money`, `kurus` — typed text with a decimal keypad,
- * never a float), date (`DatePicker`), and select (`choice` from `options`,
- * `record` from the rows under `/<from>`), a checkbox (`flag`), and a
- * checkbox per row under `/<from>` (`records`, the chosen `value` keys in
- * row order). Unknown inputs draw as text.
+ * never a float), date (`DatePicker`), and select (`choice` from `options` or
+ * `optionsAt`, `record` from the rows under `/<from>`), a checkbox (`flag`),
+ * and a checkbox per row under `/<from>` (`records`, the chosen `value` keys in
+ * row order). `labelParams` fills the translated label. A text field with
+ * `suggest` asks that action after a pause and lists its answer to pick or
+ * ignore. Unknown inputs draw as text.
  *
  * The value lives in the enclosing `Form`'s draft (`FormDraftContext`), not in
  * the surface data model: xlarge's catalog binds no property to it.
  */
 
-import { Text, View, computed, signal, type JSX, type KeyboardType } from "nsh";
-import { Checkbox, DatePicker, Input, Select } from "nsh/base";
+import { Text, View, cleanup, computed, effect, signal, type JSX, type KeyboardType } from "nsh";
+import { Button, Checkbox, DatePicker, Input, Select } from "nsh/base";
 import {
   unwrapBinding,
   unwrapOptionalString,
@@ -26,11 +28,18 @@ import {
   createFormDraft,
   type ResolvedXlargeOptions,
 } from "./context";
+import { sendXlargeAction } from "./ask";
 import {
+  SUGGEST_LIMIT,
+  SUGGEST_PAUSE_MS,
+  actionContext,
   fieldControl,
   fieldOptions,
   isBlank,
+  messageText,
   recordRowsPath,
+  suggestQuery,
+  suggestionItems,
 } from "./model";
 
 function asText(value: unknown): string {
@@ -50,20 +59,29 @@ export function createXlargeField(
     const fieldProp = props.bridge.prop("field");
     const inputProp = props.bridge.prop("input");
     const labelProp = props.bridge.prop("label");
+    const labelParamsProp = props.bridge.prop("labelParams");
     const exampleProp = props.bridge.prop("example");
     const checksProp = props.bridge.prop("checks");
     const defaultProp = props.bridge.prop("default");
     const fromProp = props.bridge.prop("from");
     const optionsProp = props.bridge.prop("options");
+    const optionsAtProp = props.bridge.prop("optionsAt");
     const optionPrefixProp = props.bridge.prop("optionPrefix");
     const valueKeyProp = props.bridge.prop("value");
     const showProp = props.bridge.prop("show");
+    const suggestProp = props.bridge.prop("suggest");
 
     const name = computed(() => asText(fieldProp()));
     const control = computed(() => fieldControl(inputProp()));
     const label = computed(() => {
       const code = unwrapOptionalString(labelProp());
-      return code !== undefined ? options.translate(code) : "";
+      if (code === undefined) {
+        return "";
+      }
+      const params = actionContext(labelParamsProp(), (path) =>
+        props.store.dataSignal(path, props.node.dataPath)(),
+      );
+      return messageText(code, params, options.translate);
     });
     const example = computed(() => {
       const code = unwrapOptionalString(exampleProp());
@@ -94,6 +112,9 @@ export function createXlargeField(
         {
           input: inputProp(),
           options: optionsProp(),
+          ...(optionsAtProp() !== undefined
+            ? { optionsAt: unwrapBinding(optionsAtProp()) }
+            : {}),
           optionPrefix: optionPrefixProp(),
           value: unwrapBinding(valueKeyProp()),
           show: showProp(),
@@ -102,6 +123,67 @@ export function createXlargeField(
         options.translate,
       ),
     );
+
+    const suggestAction = computed(() => unwrapOptionalString(suggestProp()));
+    const rawAnswer = computed(() => options.answer?.());
+    const suggestions = signal<readonly string[]>([]);
+    let suggestTimer: unknown;
+    let waiting:
+      | {
+          readonly before: Readonly<Record<string, unknown>> | null | undefined;
+          readonly query: string;
+        }
+      | undefined;
+
+    const cancelSuggestionWait = (): void => {
+      if (suggestTimer !== undefined) {
+        options.timers.clearTimeout(suggestTimer);
+        suggestTimer = undefined;
+      }
+      waiting = undefined;
+    };
+
+    effect(() => {
+      const answer = rawAnswer();
+      const requested = waiting;
+      if (requested === undefined || answer == null || answer === requested.before) {
+        return;
+      }
+      waiting = undefined;
+      suggestions.set(suggestionItems(answer));
+    });
+
+    const changeText = (value: string): void => {
+      draft.set(name(), value);
+      cancelSuggestionWait();
+      suggestions.set([]);
+      const action = suggestAction();
+      const query = suggestQuery(value);
+      if (action === undefined || query === undefined) {
+        return;
+      }
+      const requested = { before: rawAnswer(), query };
+      suggestTimer = options.timers.setTimeout(() => {
+        suggestTimer = undefined;
+        waiting = requested;
+        void (async () => {
+          const sent = await sendXlargeAction(props, action, {
+            query,
+            limit: SUGGEST_LIMIT,
+          });
+          if (!sent && waiting === requested) {
+            waiting = undefined;
+          }
+        })();
+      }, SUGGEST_PAUSE_MS);
+    };
+
+    const pickSuggestion = (value: string): void => {
+      cancelSuggestionWait();
+      suggestions.set([]);
+      draft.set(name(), value);
+    };
+    cleanup(cancelSuggestionWait);
 
     const chosenTitle = computed(() => {
       const held = current();
@@ -296,24 +378,45 @@ export function createXlargeField(
             control() !== "records"
           }
         >
-          <Input
-            testID={props.testId}
-            value={asText(current())}
-            placeholder={
-              example() ?? (control() === "datetime" ? "YYYY-MM-DDTHH:MM" : undefined)
-            }
-            multiline={control() === "multiline"}
-            masked={control() === "password"}
-            keyboardType={keyboardType()}
-            autoCapitalize={control() === "email" || control() === "password" ? "none" : undefined}
-            autoCorrect={control() === "email" || control() === "password" ? false : undefined}
-            class={boxClass()}
-            accessibilityLabel={accessibleName()}
-            accessibilityState={error() !== undefined ? { invalid: true } : undefined}
-            onChange={(event) => {
-              draft.set(name(), event.value);
-            }}
-          />
+          <View class="gap-1">
+            <Input
+              testID={props.testId}
+              value={asText(current())}
+              placeholder={
+                example() ?? (control() === "datetime" ? "YYYY-MM-DDTHH:MM" : undefined)
+              }
+              multiline={control() === "multiline"}
+              masked={control() === "password"}
+              keyboardType={keyboardType()}
+              autoCapitalize={control() === "email" || control() === "password" ? "none" : undefined}
+              autoCorrect={control() === "email" || control() === "password" ? false : undefined}
+              class={boxClass()}
+              accessibilityLabel={accessibleName()}
+              accessibilityState={error() !== undefined ? { invalid: true } : undefined}
+              onChange={(event) => changeText(event.value)}
+            />
+            <If when={suggestions().length > 0}>
+              <View
+                testID={`${props.testId}:suggestions`}
+                role="list"
+                accessibilityLabel={accessibleName()}
+                class="gap-1 rounded-(--radius) border border-border bg-card p-1"
+              >
+                <Each of={suggestions()} key={(suggestion) => suggestion}>
+                  {(suggestion) => (
+                    <Button
+                      testID={`${props.testId}:suggestion:${suggestion()}`}
+                      accessibilityLabel={suggestion()}
+                      class="min-h-[36px] justify-center rounded px-2 hover:bg-muted focus-visible:outline-2"
+                      onPress={() => pickSuggestion(suggestion())}
+                    >
+                      <Text class="text-sm text-foreground">{suggestion()}</Text>
+                    </Button>
+                  )}
+                </Each>
+              </View>
+            </If>
+          </View>
         </If>
 
         <If when={error() !== undefined}>
