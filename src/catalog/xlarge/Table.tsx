@@ -7,11 +7,13 @@
  * `rowAction` with the row's `id` as an A2UI 1.0 `action` event. With
  * `search: true` and a `searchAction`, a search box sends that action with
  * `searchInput` plus `query` when the person submits it; the agent answers
- * with an `updateDataModel` of the rows.
+ * with an `updateDataModel` of the rows. With `listAction`, the More button
+ * sends `listInput` plus the last answer's cursor and appends its answer rows.
  */
 
-import { Text, View, computed, signal, type JSX } from "nsh";
+import { Text, View, computed, effect, signal, type JSX } from "nsh";
 import {
+  Button,
   Input,
   Table,
   TableBody,
@@ -26,15 +28,19 @@ import {
   type A2uiComponentProps,
 } from "../../renderer/A2uiSurface";
 import type { A2uiComponentRenderer } from "../../renderer/registry";
+import { BUTTON_CLASS, BUTTON_TEXT_CLASS, sendXlargeAction } from "./ask";
 import { toneColor } from "./Chart";
 import type { ResolvedXlargeOptions } from "./context";
 import {
   appendUnit,
   cellTone,
   eventPayload,
+  firstTablePage,
   formatCell,
   formatRange,
+  mergeTablePage,
   tableColumns,
+  tablePageInput,
   tableRows,
   type StateTone,
   type TableColumn,
@@ -67,6 +73,8 @@ export function createXlargeTable(
     const searchProp = props.bridge.prop("search");
     const searchActionProp = props.bridge.prop("searchAction");
     const searchInputProp = props.bridge.prop("searchInput");
+    const listActionProp = props.bridge.prop("listAction");
+    const listInputProp = props.bridge.prop("listInput");
 
     const columns = computed(() => tableColumns(columnsProp()));
     const rows = computed(() => tableRows(unwrapBinding(rowsProp())));
@@ -81,6 +89,35 @@ export function createXlargeTable(
       searchProp() === true ? unwrapOptionalString(searchActionProp()) : undefined,
     );
     const query = signal("");
+    const listAction = computed(() => {
+      const action = unwrapOptionalString(listActionProp());
+      return action !== undefined && action.length > 0 ? action : undefined;
+    });
+    const rawAnswer = computed(() => options.answer?.());
+    const loaded = signal<readonly Record<string, unknown>[] | undefined>(undefined);
+    const page = signal(firstTablePage());
+    const fetching = signal(false);
+    let waiting:
+      | {
+          readonly before: Readonly<Record<string, unknown>> | null | undefined;
+          readonly rows: readonly Record<string, unknown>[];
+        }
+      | undefined;
+    const drawnRows = computed(() => loaded() ?? rows());
+
+    effect(() => {
+      const answer = rawAnswer();
+      const requested = waiting;
+      if (requested === undefined || answer == null || answer === requested.before) {
+        return;
+      }
+      waiting = undefined;
+      const merged = mergeTablePage(requested.rows, answer);
+      loaded.set(merged.rows);
+      page.set(merged.state);
+      fetching.set(false);
+      options.announce(`${merged.added} rows added`);
+    });
 
     const dispatch = (name: string, context: Record<string, unknown>): void => {
       void props.store.resolver
@@ -102,6 +139,10 @@ export function createXlargeTable(
       if (action === undefined) {
         return;
       }
+      waiting = undefined;
+      fetching.set(false);
+      loaded.set(undefined);
+      page.set(firstTablePage());
       const asked: Record<string, unknown> = isObject(searchInputProp())
         ? { ...(searchInputProp() as Record<string, unknown>) }
         : {};
@@ -109,6 +150,22 @@ export function createXlargeTable(
         asked["query"] = text.trim();
       }
       dispatch(action, asked);
+    };
+
+    const more = async (): Promise<void> => {
+      const action = listAction();
+      if (action === undefined || waiting !== undefined || !page().hasMore) {
+        return;
+      }
+      const requested = { before: rawAnswer(), rows: drawnRows() };
+      const input = tablePageInput(listInputProp(), page());
+      waiting = requested;
+      fetching.set(true);
+      const sent = await sendXlargeAction(props, action, input);
+      if (!sent && waiting === requested) {
+        waiting = undefined;
+        fetching.set(false);
+      }
     };
 
     const cellClass = (grow: boolean): string =>
@@ -185,7 +242,7 @@ export function createXlargeTable(
             </TableRow>
           </TableHeader>
           <TableBody>
-            <Each of={rows().map((row, index) => ({ row, key: rowKey(row, index) }))} key={(entry) => entry.key}>
+            <Each of={drawnRows().map((row, index) => ({ row, key: rowKey(row, index) }))} key={(entry) => entry.key}>
               {(entry) => (
                 <TableRow class={`border-b border-border ${rowAction() !== undefined ? "hover:bg-muted" : ""}`}>
                   <View
@@ -227,7 +284,18 @@ export function createXlargeTable(
             </Each>
           </TableBody>
         </Table>
-        <If when={rows().length === 0}>
+        <If when={listAction() !== undefined && page().hasMore}>
+          <Button
+            testID={`${props.testId}:more`}
+            accessibilityLabel={options.moreLabel}
+            disabled={fetching()}
+            class={BUTTON_CLASS.secondary}
+            onPress={() => void more()}
+          >
+            <Text class={BUTTON_TEXT_CLASS.secondary}>{options.moreLabel}</Text>
+          </Button>
+        </If>
+        <If when={drawnRows().length === 0}>
           <Text testID={`${props.testId}:empty`} class="px-3 py-2 text-sm text-muted-foreground">
             {options.emptyMessage}
           </Text>

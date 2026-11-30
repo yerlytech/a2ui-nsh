@@ -67,6 +67,8 @@ export interface XlargeRendererOptions {
   readonly emptyMessage?: string;
   /** The placeholder of a table's search box. Default: `"Search"`. */
   readonly searchPlaceholder?: string;
+  /** The label of a table's button that asks for another page. Default: `"More"`. */
+  readonly moreLabel?: string;
   /** The label of a dialog form's cancel button. Default: `"Cancel"`. */
   readonly cancelLabel?: string;
   /** The label of a `Refusal` without `backLabel`. Default: `"Back"`. */
@@ -184,6 +186,7 @@ export interface ResolvedXlargeOptions {
   readonly requiredMessage: string;
   readonly emptyMessage: string;
   readonly searchPlaceholder: string;
+  readonly moreLabel: string;
   readonly cancelLabel: string;
   readonly backLabel: string;
   readonly dismissLabel: string;
@@ -228,6 +231,7 @@ export function resolveXlargeOptions(
     requiredMessage: options.requiredMessage ?? "Required",
     emptyMessage: options.emptyMessage ?? "No rows",
     searchPlaceholder: options.searchPlaceholder ?? "Search",
+    moreLabel: options.moreLabel ?? "More",
     cancelLabel: options.cancelLabel ?? "Cancel",
     backLabel: options.backLabel ?? "Back",
     dismissLabel: options.dismissLabel ?? "Dismiss",

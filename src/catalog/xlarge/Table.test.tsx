@@ -1,6 +1,8 @@
 import { describe, expect, open, test } from "nsh/test";
+import captured from "../../../tests/fixtures/xlarge/crm-deals.json";
 import {
   HARNESS,
+  announced,
   harnessOptions,
   reportedErrors,
   sentActions,
@@ -51,6 +53,7 @@ describe("xlarge catalog Table", () => {
     // Without rowAction a row is not a button.
     expect(app.shows("label:First")).toBe(false);
     expect(app.shows("id:s_tbl:root:search")).toBe(false);
+    expect(app.shows("id:s_tbl:root:more")).toBe(false);
 
     await app.host.send("a2ui.message", {
       version: "1.0",
@@ -187,6 +190,63 @@ describe("xlarge catalog Table", () => {
     expect(sentActions(app)).toEqual([
       { name: "deals.list", sourceComponentId: "root", context: { limit: 20, query: "acme" } },
       { name: "deals.list", sourceComponentId: "root", context: { limit: 20 } },
+    ]);
+  });
+
+  test("the captured table asks for pages, appends answer rows, announces them and hides More at the end", async () => {
+    const app = await open(HARNESS, harnessOptions([...captured.messages], WORDS));
+    await app.host.send("a2ui.message", {
+      version: "1.0",
+      updateDataModel: {
+        surfaceId: "crm.deals",
+        path: "/deals",
+        value: [{ id: "d1", title: "First page" }],
+      },
+    });
+    expect(app.shows("id:crm.deals:table:more")).toBe(true);
+
+    await app.press("label:More");
+    expect(sentActions(app)).toEqual([
+      { name: "crm.deals", sourceComponentId: "table", context: { limit: 50 } },
+    ]);
+    await app.host.send("a2ui.answer", {
+      rows: [{ id: "d2", title: "Second page" }],
+      nextCursor: "cursor-2",
+    });
+    expect(app.texts()).toContain("First page");
+    expect(app.texts()).toContain("Second page");
+    expect(announced(app)).toEqual(["1 rows added"]);
+    expect(reportedErrors(app)).toEqual([]);
+
+    await app.press("id:crm.deals:table:more");
+    expect(sentActions(app)[1]).toEqual({
+      name: "crm.deals",
+      sourceComponentId: "table",
+      context: { limit: 50, cursor: "cursor-2" },
+    });
+    await app.host.send("a2ui.answer", { rows: [{ id: "d3", title: "Last page" }] });
+    expect(app.texts()).toContain("Last page");
+    expect(app.shows("id:crm.deals:table:more")).toBe(false);
+    expect(announced(app)).toEqual(["1 rows added", "1 rows added"]);
+  });
+
+  test("a new search drops appended pages and restarts the captured table without a cursor", async () => {
+    const app = await open(HARNESS, harnessOptions([...captured.messages], WORDS));
+    await app.press("id:crm.deals:table:more");
+    await app.host.send("a2ui.answer", {
+      rows: [{ id: "d2", title: "Second page" }],
+      nextCursor: "cursor-2",
+    });
+    expect(app.texts()).toContain("Second page");
+
+    await app.type("id:crm.deals:table:search", "acme\n");
+    expect(app.texts()).not.toContain("Second page");
+    expect(app.shows("id:crm.deals:table:more")).toBe(true);
+    await app.press("id:crm.deals:table:more");
+    expect(sentActions(app).map((action) => action.context)).toEqual([
+      { limit: 50 },
+      { limit: 50, query: "acme" },
+      { limit: 50 },
     ]);
   });
 });
