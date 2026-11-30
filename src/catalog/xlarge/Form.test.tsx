@@ -13,6 +13,8 @@ const WORDS = {
   "act.show": "Show",
   "f.title": "Title",
   "f.state": "State",
+  "f.bilingual": "Bilingual",
+  "f.members": "Members",
 };
 
 describe("xlarge catalog Form", () => {
@@ -118,5 +120,81 @@ describe("xlarge catalog Form", () => {
     ]);
     // A filter keeps what it holds.
     expect(app.value("id:s_form_filter:title")).toBe("fork");
+  });
+
+  test("a required flag left off refuses the submit; false refuses too, true sends", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages("s_form_flag", [
+          { id: "root", component: "Form", submit: "save", submitLabel: "Save", children: ["bilingual"] },
+          {
+            id: "bilingual",
+            component: "Field",
+            field: "bilingual",
+            input: "flag",
+            label: "f.bilingual",
+            checks: ["required"],
+          },
+        ]),
+        WORDS,
+      ),
+    );
+
+    await app.press("id:s_form_flag:root:submit");
+    expect(sentActions(app)).toEqual([]);
+    expect(app.shows("id:s_form_flag:bilingual:error")).toBe(true);
+
+    await app.press("id:s_form_flag:bilingual");
+    await app.press("id:s_form_flag:root:submit");
+    expect(sentActions(app)).toEqual([
+      { name: "save", sourceComponentId: "root", context: { bilingual: true } },
+    ]);
+
+    // A flag set back to false is not held either.
+    await app.press("id:s_form_flag:bilingual");
+    await app.press("id:s_form_flag:bilingual");
+    await app.press("id:s_form_flag:root:submit");
+    expect(sentActions(app)).toEqual([
+      { name: "save", sourceComponentId: "root", context: { bilingual: true } },
+    ]);
+    expect(app.shows("id:s_form_flag:bilingual:error")).toBe(true);
+  });
+
+  test("a required records field refuses until a row is chosen", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages(
+          "s_form_records",
+          [
+            { id: "root", component: "Form", submit: "save", submitLabel: "Save", children: ["members"] },
+            {
+              id: "members",
+              component: "Field",
+              field: "members",
+              input: "records",
+              label: "f.members",
+              from: "users.list",
+              value: "id",
+              show: "name",
+              checks: ["required"],
+            },
+          ],
+          { "users.list": [{ id: "u1", name: "Ada" }] },
+        ),
+        WORDS,
+      ),
+    );
+
+    await app.press("id:s_form_records:root:submit");
+    expect(sentActions(app)).toEqual([]);
+    expect(app.shows("id:s_form_records:members:error")).toBe(true);
+
+    await app.press("id:s_form_records:members:option:u1");
+    await app.press("id:s_form_records:root:submit");
+    expect(sentActions(app)).toEqual([
+      { name: "save", sourceComponentId: "root", context: { members: ["u1"] } },
+    ]);
   });
 });

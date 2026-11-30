@@ -13,6 +13,8 @@ const WORDS = {
   "f.due": "Due",
   "f.state": "State",
   "f.owner": "Owner",
+  "f.bilingual": "Bilingual",
+  "f.members": "Members",
   "f.note": "Note",
   "f.at": "At",
   "ex.name": "e.g. Forklift fleet",
@@ -172,5 +174,162 @@ describe("xlarge catalog Field", () => {
     expect(reportedErrors(app)).toEqual([]);
     await app.type("id:s_fld_alone:code", "ABC-1");
     expect(app.value("id:s_fld_alone:code")).toBe("ABC-1");
+  });
+
+  test("a flag toggles and its draft value is a boolean", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        fieldForm("s_fld_flag", [
+          { id: "bilingual", component: "Field", field: "bilingual", input: "flag", label: "f.bilingual" },
+        ]),
+        WORDS,
+      ),
+    );
+    expect(reportedErrors(app)).toEqual([]);
+    expect(app.accessibility("role:checkbox[Bilingual]")?.checked).toBe("false");
+
+    await app.press("id:s_fld_flag:bilingual");
+    expect(app.accessibility("role:checkbox[Bilingual]")?.checked).toBe("true");
+    await app.press("id:s_fld_flag:root:submit");
+    expect(sentActions(app)).toEqual([
+      { name: "save", sourceComponentId: "root", context: { bilingual: true } },
+    ]);
+
+    // Toggling back off sends false, not a string and not nothing.
+    await app.press("id:s_fld_flag:bilingual");
+    await app.press("id:s_fld_flag:bilingual");
+    await app.press("id:s_fld_flag:root:submit");
+    expect(sentActions(app)).toEqual([
+      { name: "save", sourceComponentId: "root", context: { bilingual: true } },
+      { name: "save", sourceComponentId: "root", context: { bilingual: false } },
+    ]);
+  });
+
+  test("a flag honours its default", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        fieldForm("s_fld_flag_default", [
+          {
+            id: "bilingual",
+            component: "Field",
+            field: "bilingual",
+            input: "flag",
+            label: "f.bilingual",
+            default: true,
+          },
+        ]),
+        WORDS,
+      ),
+    );
+    expect(app.accessibility("role:checkbox[Bilingual]")?.checked).toBe("true");
+    await app.press("id:s_fld_flag_default:root:submit");
+    expect(sentActions(app)).toEqual([
+      { name: "save", sourceComponentId: "root", context: { bilingual: true } },
+    ]);
+  });
+
+  test("records lists the rows under /<from>", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        fieldForm(
+          "s_fld_records",
+          [
+            {
+              id: "members",
+              component: "Field",
+              field: "members",
+              input: "records",
+              label: "f.members",
+              from: "users.list",
+              value: "id",
+              show: "name",
+            },
+          ],
+          {
+            "users.list": [
+              { id: "u1", name: "Ada" },
+              { id: "u2", name: "Grace" },
+              { id: "u3", name: "Lin" },
+            ],
+          },
+        ),
+        WORDS,
+      ),
+    );
+    expect(reportedErrors(app)).toEqual([]);
+    expect(app.shows("role:checkbox[Ada]")).toBe(true);
+    expect(app.shows("role:checkbox[Grace]")).toBe(true);
+    expect(app.shows("role:checkbox[Lin]")).toBe(true);
+    expect(app.accessibility("role:checkbox[Ada]")?.label).toBe("Ada");
+  });
+
+  test("records sends the chosen value keys in row order", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        fieldForm(
+          "s_fld_records_order",
+          [
+            {
+              id: "members",
+              component: "Field",
+              field: "members",
+              input: "records",
+              label: "f.members",
+              from: "users.list",
+              value: "id",
+              show: "name",
+            },
+          ],
+          {
+            "users.list": [
+              { id: "u1", name: "Ada" },
+              { id: "u2", name: "Grace" },
+              { id: "u3", name: "Lin" },
+            ],
+          },
+        ),
+        WORDS,
+      ),
+    );
+    // Chosen last first: xlarge's multi-select sends the rows' order.
+    await app.press("id:s_fld_records_order:members:option:u3");
+    await app.press("id:s_fld_records_order:members:option:u1");
+    await app.press("id:s_fld_records_order:root:submit");
+    expect(sentActions(app)).toEqual([
+      { name: "save", sourceComponentId: "root", context: { members: ["u1", "u3"] } },
+    ]);
+  });
+
+  test("the flag and each record row have an accessible name", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        fieldForm(
+          "s_fld_names",
+          [
+            { id: "bilingual", component: "Field", field: "bilingual", input: "flag", label: "f.bilingual" },
+            {
+              id: "members",
+              component: "Field",
+              field: "members",
+              input: "records",
+              label: "f.members",
+              from: "users.list",
+              value: "id",
+              show: "name",
+            },
+          ],
+          { "users.list": [{ id: "u1", name: "Ada" }] },
+        ),
+        WORDS,
+      ),
+    );
+    expect(app.accessibility("role:checkbox[Bilingual]")?.name).toBe("Bilingual");
+    expect(app.accessibility("role:checkbox[Ada]")?.name).toBe("Ada");
+    expect(app.accessibility("id:s_fld_names:members:group")?.name).toBe("Members");
   });
 });

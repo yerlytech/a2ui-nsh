@@ -137,6 +137,8 @@ describe("xlarge catalog model", () => {
     expect(fieldControl("datetime")).toBe("datetime");
     expect(fieldControl("choice")).toBe("select");
     expect(fieldControl("record")).toBe("select");
+    expect(fieldControl("flag")).toBe("flag");
+    expect(fieldControl("records")).toBe("records");
     expect(fieldControl("barcode")).toBe("text");
     expect(fieldControl(undefined)).toBe("text");
   });

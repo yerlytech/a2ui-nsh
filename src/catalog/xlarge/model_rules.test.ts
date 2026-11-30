@@ -86,6 +86,16 @@ describe("xlarge model rules", () => {
     ).toEqual([]);
   });
 
+  test("missingRequired: a required flag is held only by true", () => {
+    const fields = [{ name: "flag", required: true, fallback: undefined, flag: true }];
+    expect(missingRequired(fields, {})).toEqual(["flag"]);
+    expect(missingRequired(fields, { flag: false })).toEqual(["flag"]);
+    expect(missingRequired(fields, { flag: true })).toEqual([]);
+    expect(
+      missingRequired([{ name: "flag", required: true, fallback: true, flag: true }], {}),
+    ).toEqual([]);
+  });
+
   test("tableColumns: fields are required; label, grow, format and enumPrefix are read strictly", () => {
     expect(tableColumns(undefined)).toEqual([]);
     expect(tableColumns(null)).toEqual([]);
