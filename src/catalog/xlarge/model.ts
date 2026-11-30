@@ -1588,6 +1588,38 @@ export function stateTone(tone: unknown): StateTone | undefined {
     : undefined;
 }
 
+/** A Card heading translated with `headingPrefix`, or its title when empty. */
+export function cardHeading(
+  heading: string | undefined,
+  headingPrefix: unknown,
+  title: string | undefined,
+  translate: Translate,
+): string | undefined {
+  if (heading === undefined || heading === "") {
+    return title;
+  }
+  return typeof headingPrefix === "string" ? translate(`${headingPrefix}${heading}`) : heading;
+}
+
+/** A Card's visible state text, or `undefined` when the bound state is empty. */
+export function cardStateText(
+  state: unknown,
+  enumPrefix: unknown,
+  translate: Translate,
+): string | undefined {
+  const value = scalarText(state);
+  if (value === "") {
+    return undefined;
+  }
+  return typeof enumPrefix === "string" ? translate(`${enumPrefix}${value}`) : value;
+}
+
+/** The tone a Card's `tones` gives its state; an unknown word is neutral. */
+export function cardStateTone(tones: unknown, state: unknown): StateTone {
+  const tone = isRecord(tones) ? tones[scalarText(state)] : undefined;
+  return stateTone(tone) ?? "neutral";
+}
+
 /** One point of a `Chart`: its label and value as text, and its size to draw. */
 export interface ChartPoint {
   readonly key: string;

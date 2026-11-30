@@ -1,5 +1,52 @@
 import { describe, expect, open, test } from "nsh/test";
+import fixture from "../../../tests/fixtures/xlarge/crm-deals.json";
 import { HARNESS, harnessOptions, reportedErrors, surfaceMessages } from "./test_support";
+
+function dealsRecordCapture(): unknown[] {
+  return fixture.messages.map((message) => {
+    if ("updateComponents" in message) {
+      const update = message.updateComponents;
+      if (update === undefined) {
+        return message;
+      }
+      return {
+        ...message,
+        updateComponents: {
+          ...update,
+          components: update.components.map((component) =>
+            component.id === "root"
+              ? {
+                  ...component,
+                  heading: { "@path": "/deal/heading" },
+                  headingPrefix: "crm.heading.",
+                  state: { "@path": "/deal/state" },
+                  enumPrefix: "crm.state.",
+                  tones: { active: "success" },
+                }
+              : component,
+          ),
+        },
+      };
+    }
+    if ("updateDataModel" in message) {
+      const update = message.updateDataModel;
+      if (update === undefined) {
+        return message;
+      }
+      return {
+        ...message,
+        updateDataModel: {
+          ...update,
+          value: {
+            ...update.value,
+            deal: { heading: "forklift_fleet", state: "active" },
+          },
+        },
+      };
+    }
+    return message;
+  });
+}
 
 describe("xlarge catalog Card", () => {
   test("draws a translated title, heading and subtitle above its children", async () => {
@@ -35,6 +82,24 @@ describe("xlarge catalog Card", () => {
       updateDataModel: { surfaceId: "s_card", path: "/who", value: "Beta" },
     });
     expect(app.texts()).toContain("Beta");
+  });
+
+  test("draws the crm.deals record's translated heading and state badge", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(dealsRecordCapture(), {
+        "crm.title.deals": "Deals",
+        "crm.heading.forklift_fleet": "Forklift fleet",
+        "crm.state.active": "Active",
+      }),
+    );
+
+    expect(reportedErrors(app)).toEqual([]);
+    expect(app.texts()).toContain("Forklift fleet");
+    expect(app.texts()).toContain("Active");
+    expect(app.texts()).not.toContain("forklift_fleet");
+    expect(app.shows("id:crm.deals:root:state")).toBe(true);
+    expect(app.shows("label:Forklift fleet Active")).toBe(true);
   });
 
   test("a card without a title draws no header and no region name", async () => {

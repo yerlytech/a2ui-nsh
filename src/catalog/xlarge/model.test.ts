@@ -19,6 +19,9 @@ import {
   wizardStep,
   calendarMonth,
   calendarPeriod,
+  cardHeading,
+  cardStateText,
+  cardStateTone,
   chartHeadline,
   chartKind,
   chartPoints,
@@ -676,6 +679,35 @@ describe("xlarge Columns, Detail, Metric and ChequeLeaf helpers", () => {
     expect(chequeLeafRows([{ amount: "1.250,00" }], undefined, upper)[0]!.amount).toBe("1.250,00");
     expect(chequeLeafRows([{ state: "void" }], undefined, upper)[0]!.voidWord).toBe("VOID");
     expect(chequeLeafRows(undefined, "x.", upper)).toEqual([]);
+  });
+
+  test("cardHeading translates a non-empty heading with its prefix", () => {
+    expect(cardHeading("new", "crm.stage.", "Deals", upper)).toBe("CRM.STAGE.NEW");
+  });
+
+  test("cardHeading shows the value as it came without a prefix", () => {
+    expect(cardHeading("Acme", undefined, "Deals", upper)).toBe("Acme");
+  });
+
+  test("cardHeading falls back to the translated title for an empty heading", () => {
+    expect(cardHeading(undefined, "crm.stage.", "Deals", upper)).toBe("Deals");
+    expect(cardHeading("", "crm.stage.", "Deals", upper)).toBe("Deals");
+  });
+
+  test("cardStateText draws no badge for an empty, null or missing state", () => {
+    expect(cardStateText("", "crm.state.", upper)).toBeUndefined();
+    expect(cardStateText(null, "crm.state.", upper)).toBeUndefined();
+    expect(cardStateText(undefined, "crm.state.", upper)).toBeUndefined();
+  });
+
+  test("cardStateText translates the state with enumPrefix", () => {
+    expect(cardStateText("active", "crm.state.", upper)).toBe("CRM.STATE.ACTIVE");
+  });
+
+  test("cardStateTone reads the state's tone and defaults an unknown tone to neutral", () => {
+    expect(cardStateTone({ active: "success" }, "active")).toBe("success");
+    expect(cardStateTone({ active: "loud" }, "active")).toBe("neutral");
+    expect(cardStateTone(undefined, "active")).toBe("neutral");
   });
 
   test("chartKind reads xlarge's sparkline, line and bars; anything else is a donut", () => {

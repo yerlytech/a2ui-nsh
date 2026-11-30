@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- xlarge `Card` translates non-empty headings with `headingPrefix` and draws the bound `state` as a visible, accessibly named badge translated with `enumPrefix` and coloured by `tones` through Chart's tone mapping.
 - xlarge `Field` reads `labelParams`, data-bound `optionsAt` (winning over inline `options`), and debounced `suggest` asks with keyboard-reachable answers that fill the draft only when picked.
 - xlarge `Table` reads `listAction` and `listInput` for cursor-paged More requests through the host's `answer()` seam, appends answer rows, announces the number added, and restarts paging on a new search.
 - xlarge `Form` reads `confirm` (asks first; only yes sends and no keeps the draft) and `after` (a successful send follows `screen:<after>` with an empty context), matching captured xlarge forms.
