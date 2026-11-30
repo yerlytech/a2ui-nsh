@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- xlarge `Form` sends the record's `version` read at submit time (a literal as it is; absent or null adds nothing) and follows `when`/`unless` for the whole form, dialog opener included.
 - xlarge `Button` and `Detail` follow `when`/`unless`, and `QrCode` follows `when`, so guarded components appear and disappear with their bound data and hidden buttons cannot be pressed.
 - `sanitizeMediaUrl` accepts an upper- or mixed-case `asset:` scheme (`ASSET:`, `Asset:`) and returns the URL unchanged, since URL schemes are case-insensitive (RFC 3986 §3.1); other schemes and asset URLs without a `/` path stay refused.
 - `resolveLocalRef` accepts an array index only as RFC 6901 `0` or `[1-9][0-9]*`, so `01` and an empty token no longer resolve.
