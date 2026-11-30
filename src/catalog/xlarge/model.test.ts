@@ -1,6 +1,7 @@
 import { describe, expect, test } from "nsh/test";
 import {
   actionContext,
+  appendUnit,
   bindingPath,
   arrangeContext,
   arrangeField,
@@ -33,6 +34,7 @@ import {
   changeDirection,
   changePercent,
   changeTone,
+  cellTone,
   chequeLeafRows,
   columnWeights,
   detailEntries,
@@ -47,6 +49,7 @@ import {
   formatAmount,
   formatCell,
   formatKurus,
+  formatRange,
   heldValues,
   messageText,
   missingRequired,
@@ -214,6 +217,33 @@ describe("xlarge catalog model", () => {
     expect(formatCell(1204, { format: "number" }, upper)).toBe("1,204");
     expect(formatCell("1250", { format: "kurus" }, upper)).toBe("12.50");
     expect(formatCell(7, { format: "rating" }, upper)).toBe("7");
+  });
+
+  test("range cells read both ends, either end, or neither, from the text", () => {
+    expect(formatRange("1.5", "9.5")).toBe("1.50 – 9.50");
+    expect(formatRange("0", null)).toBe("≥ 0.00");
+    expect(formatRange(null, "12")).toBe("≤ 12.00");
+    expect(formatRange(null, undefined)).toBe("");
+    expect(formatRange("", "")).toBe("");
+    expect(formatRange("soon", "later")).toBe("soon – later");
+  });
+
+  test("a unit follows non-empty text, one space apart; either empty side adds nothing", () => {
+    expect(appendUnit("7.20", "kg")).toBe("7.20 kg");
+    expect(appendUnit("", "kg")).toBe("");
+    expect(appendUnit("7.20", "")).toBe("7.20");
+    expect(appendUnit("7.20", null)).toBe("7.20");
+    expect(appendUnit("7.20", " kg ")).toBe("7.20 kg");
+  });
+
+  test("a tone is picked by value or toneField, only with text; unknown draws plain", () => {
+    const column = { tones: { no_spec: "neutral", out_of_spec: "danger" } };
+    expect(cellTone("out_of_spec", "Out", column, {})).toBe("danger");
+    expect(cellTone("not_listed", "Out", column, {})).toBeUndefined();
+    expect(cellTone("out_of_spec", "", column, {})).toBeUndefined();
+    const byField = { tones: { high: "warning", out_of_spec: "danger" }, toneField: "priority" };
+    expect(cellTone("out_of_spec", "Out", byField, { priority: "high" })).toBe("warning");
+    expect(cellTone("high", "Out", byField, {})).toBeUndefined();
   });
 
   test("kurus are whole minor units drawn as major units, from the text", () => {
@@ -456,6 +486,18 @@ describe("xlarge Columns, Detail, Metric and ChequeLeaf helpers", () => {
       "stage",
     ]);
     expect(detailEntries(rows, null, true, upper)).toEqual([]);
+  });
+
+  test("detailEntries appends the row's unit and picks its tone", () => {
+    const record = { value: "7.2", unit: "kg", verdict: "out_of_spec" };
+    const rows = [
+      { field: "value", label: "v", format: "decimal", unitField: "unit" },
+      { field: "verdict", label: "s", enumPrefix: "verdict.", tones: { out_of_spec: "danger" } },
+    ];
+    expect(detailEntries(rows, record, false, upper)).toEqual([
+      { field: "value", label: "V", text: "7.20 kg" },
+      { field: "verdict", label: "S", text: "VERDICT.OUT_OF_SPEC", tone: "danger" },
+    ]);
   });
 
   test("detailEntries: with update, an edit row is correctable and survives skipEmpty", () => {

@@ -217,6 +217,16 @@ export interface TableColumn {
   readonly format?: string;
   readonly enumPrefix?: string;
   readonly grow: boolean;
+  /** Raw cell value (or `toneField`) → xlarge's tone word for the cell. */
+  readonly tones?: Readonly<Record<string, unknown>>;
+  /** The row field holding the tone key; wins over the cell's own value. */
+  readonly toneField?: string;
+  /** The row field holding the unit shown after the value. */
+  readonly unitField?: string;
+  /** The row field shown as a muted second line. */
+  readonly below?: string;
+  /** With `format: "range"`, the row field holding the high end. */
+  readonly until?: string;
 }
 
 /** Reads `Table.columns`, dropping entries without a `field`. */
@@ -236,6 +246,11 @@ export function tableColumns(value: unknown): readonly TableColumn[] {
       enumPrefix:
         typeof raw["enumPrefix"] === "string" ? raw["enumPrefix"] : undefined,
       grow: raw["grow"] === true,
+      ...(isRecord(raw["tones"]) ? { tones: raw["tones"] } : {}),
+      ...(typeof raw["toneField"] === "string" ? { toneField: raw["toneField"] } : {}),
+      ...(typeof raw["unitField"] === "string" ? { unitField: raw["unitField"] } : {}),
+      ...(typeof raw["below"] === "string" ? { below: raw["below"] } : {}),
+      ...(typeof raw["until"] === "string" ? { until: raw["until"] } : {}),
     });
   }
   return out;
@@ -288,7 +303,8 @@ export function formatMonthDay(value: unknown): string {
 /**
  * One table cell as text, by the column's `format` and `enumPrefix`: `date`,
  * `datetime`, `month_day`, `money`/`decimal` (`formatAmount`), `kurus`
- * (`formatKurus`), `number` (grouped thousands), `flag` and `list`; any other
+ * (`formatKurus`), `number` (grouped thousands), `flag` and `list` (and
+ * `range`, whose high end the Table adds from `until`); any other
  * format shows the value as it came.
  */
 export function formatCell(
@@ -324,9 +340,60 @@ export function formatCell(
       return typeof value === "boolean" ? (value ? "✓" : "✗") : scalarText(value);
     case "list":
       return Array.isArray(value) ? value.map(scalarText).join(", ") : scalarText(value);
+    case "range":
+      return formatRange(value, undefined);
     default:
       return scalarText(value);
   }
+}
+
+/**
+ * One `format: "range"` cell from its low and high ends, as xlarge's client
+ * draws it: both ends `"low – high"`, only the low `"≥ low"`, only the high
+ * `"≤ high"`, neither `""`. Each end goes through the decimal format from its
+ * text (`formatAmount`), never a float.
+ */
+export function formatRange(low: unknown, high: unknown): string {
+  const from = rangeEnd(low);
+  const to = rangeEnd(high);
+  if (from !== "" && to !== "") {
+    return `${from} – ${to}`;
+  }
+  if (from !== "") {
+    return `≥ ${from}`;
+  }
+  return to !== "" ? `≤ ${to}` : "";
+}
+
+function rangeEnd(value: unknown): string {
+  return value === null || value === undefined ? "" : formatAmount(value);
+}
+
+/**
+ * A cell's text with the row's unit after it, one space apart, when both
+ * hold something; an empty text or unit leaves the text as it is.
+ */
+export function appendUnit(text: string, unit: unknown): string {
+  const suffix = scalarText(unit).trim();
+  return text === "" || suffix === "" ? text : `${text} ${suffix}`;
+}
+
+/**
+ * The tone a `Table` cell takes: `tones` keyed by the cell's raw value, or by
+ * `toneField`'s value when the column names one. Only a cell with text takes
+ * a tone; an unknown value or word draws plain (`undefined`).
+ */
+export function cellTone(
+  value: unknown,
+  text: string,
+  column: Pick<TableColumn, "tones" | "toneField">,
+  row: Readonly<Record<string, unknown>>,
+): StateTone | undefined {
+  if (text === "" || column.tones === undefined) {
+    return undefined;
+  }
+  const key = column.toneField !== undefined ? row[column.toneField] : value;
+  return stateTone(column.tones[scalarText(key)]);
 }
 
 /** A table row's object, or `undefined` for entries that are not objects. */
@@ -1074,8 +1141,10 @@ export interface DetailEntry {
   readonly field: string;
   /** The translated label. */
   readonly label: string;
-  /** The value as text (`formatCell`), `""` when it holds nothing. */
+  /** The value as text (`formatCell`), its unit appended, `""` when it holds nothing. */
   readonly text: string;
+  /** The tone `tones` gives this value (`Table.columns` style), if any. */
+  readonly tone?: StateTone;
   /**
    * When the row is corrected in place (its entry has `edit` and the
    * `Detail` names `update`): what the action calls the value (`edit.field`,
@@ -1134,11 +1203,20 @@ export function detailEntries(
   }
   const out: DetailEntry[] = [];
   for (const { column, edit } of specs) {
-    const text = formatCell(data[column.field], column, translate);
+    const text = appendUnit(
+      formatCell(data[column.field], column, translate),
+      column.unitField !== undefined ? data[column.unitField] : undefined,
+    );
     if (skipEmpty && edit === undefined && text.trim() === "") {
       continue;
     }
-    const entry = { field: column.field, label: translate(column.label), text };
+    const tone = cellTone(data[column.field], text, column, data);
+    const entry = {
+      field: column.field,
+      label: translate(column.label),
+      text,
+      ...(tone !== undefined ? { tone } : {}),
+    };
     out.push(edit !== undefined ? { ...entry, edit } : entry);
   }
   return out;
