@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- xlarge `Field` draws `input: "flag"` as a checkbox and `input: "records"` as a checkbox per row under `/<from>`; the draft holds a boolean for a flag and the chosen `value` keys in row order, and a required flag is held only by `true` while a required records list needs a choice.
 - `examples/xl-phones/` draws three fictional XL screens (the ERP Customers list and edit form, an xlarge registration `Form`, and an xlarge `Card` summary) on the iOS simulator and the Android emulator. `just run-ios` / `just run-android` boot a device when needed and shut it down after; `phone_walk.test.tsx` covers touch, typing, a single Save tap and a touch scroll, with small screenshots in `docs/assets/phones/`.
 - `MessageProcessor.addCatalog(catalog)`, as A2UI 1.0 defines it
   (google/A2UI #3304): a catalog added after the processor is built serves

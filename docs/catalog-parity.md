@@ -120,4 +120,6 @@ ignored when drawn.
 | `datetime` | `Input` with a `YYYY-MM-DDTHH:MM` placeholder |
 | `choice` | `Select` over `options` |
 | `record` | `Select` over the rows under `/<from>` (`value` key sent, `show` key shown) |
-| `records`, `flag`, `file`, `html` | not yet: drawn as text |
+| `flag` | checkbox labelled by the field's label; the draft holds a boolean, untouched stays the default or nothing, and a required flag is held only by `true` |
+| `records` | a checkbox per row under `/<from>` (`value` key sent, `show` key shown and read as the row's accessible name); the draft holds the chosen `value` keys in row order |
+| `file`, `html` | not yet: drawn as text |
