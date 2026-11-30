@@ -404,6 +404,56 @@ export function tableRows(value: unknown): readonly Record<string, unknown>[] {
   return value.filter(isRecord);
 }
 
+/** Where a `Table`'s cursor paging stands. The first page has no cursor. */
+export interface TablePageState {
+  readonly cursor?: string;
+  readonly hasMore: boolean;
+}
+
+/** The state a `Table` starts with, and returns to after a new search. */
+export function firstTablePage(): TablePageState {
+  return { hasMore: true };
+}
+
+/** The action input for a page: `listInput`, plus the cursor when one was answered. */
+export function tablePageInput(
+  listInput: unknown,
+  page: TablePageState,
+): Record<string, unknown> {
+  const input = isRecord(listInput) ? { ...listInput } : {};
+  if (page.cursor === undefined) {
+    delete input["cursor"];
+  } else {
+    input["cursor"] = page.cursor;
+  }
+  return input;
+}
+
+/** A page of rows appended to a table, and the paging state its answer establishes. */
+export interface MergedTablePage {
+  readonly rows: readonly Record<string, unknown>[];
+  readonly added: number;
+  readonly state: TablePageState;
+}
+
+/**
+ * Appends an action answer's `rows` in order, as xlarge's client does. A
+ * non-empty `nextCursor` asks for another page; without one the list has ended.
+ */
+export function mergeTablePage(
+  rows: readonly Record<string, unknown>[],
+  answer: Readonly<Record<string, unknown>>,
+): MergedTablePage {
+  const added = tableRows(answer["rows"]);
+  const nextCursor = answer["nextCursor"];
+  const hasMore = typeof nextCursor === "string" && nextCursor.length > 0;
+  return {
+    rows: [...rows, ...added],
+    added: added.length,
+    state: { ...(hasMore ? { cursor: nextCursor } : {}), hasMore },
+  };
+}
+
 /** The `{ event }` action payload for a named xlarge action and its context. */
 export function eventPayload(
   name: string,

@@ -9,10 +9,13 @@ import {
   isBlank,
   lastOfMonth,
   calendarPeriod,
+  firstTablePage,
+  mergeTablePage,
   missingRequired,
   RECORD_EMOJI,
   stateTone,
   tableColumns,
+  tablePageInput,
   tableRows,
 } from "./model";
 
@@ -227,6 +230,39 @@ describe("xlarge model rules", () => {
     const second = { id: "b" };
     expect(tableRows([first, null, 3, "x", [second], second])).toEqual([first, second]);
     expect(tableRows([first, second])[0]).toBe(first);
+  });
+
+  test("tablePageInput: the first page keeps listInput keys and has no cursor", () => {
+    const listInput = { limit: 50, sample: "s1", cursor: "stale" };
+    expect(tablePageInput(listInput, firstTablePage())).toEqual({ limit: 50, sample: "s1" });
+    expect(listInput).toEqual({ limit: 50, sample: "s1", cursor: "stale" });
+  });
+
+  test("tablePageInput: the next page adds the cursor without dropping listInput", () => {
+    expect(tablePageInput({ limit: 50, sample: "s1" }, { cursor: "c2", hasMore: true })).toEqual({
+      limit: 50,
+      sample: "s1",
+      cursor: "c2",
+    });
+  });
+
+  test("mergeTablePage: pages append in order, including repeated ids as xlarge draws them", () => {
+    const first = { id: "r1", title: "First" };
+    const second = { id: "r2", title: "Second" };
+    expect(mergeTablePage([first], { rows: [second, first], nextCursor: "c3" })).toEqual({
+      rows: [first, second, first],
+      added: 2,
+      state: { cursor: "c3", hasMore: true },
+    });
+  });
+
+  test("mergeTablePage: an answer without nextCursor ends the list", () => {
+    expect(mergeTablePage([], { rows: [{ id: "last" }] })).toEqual({
+      rows: [{ id: "last" }],
+      added: 1,
+      state: { hasMore: false },
+    });
+    expect(mergeTablePage([], { rows: [], nextCursor: "" }).state.hasMore).toBe(false);
   });
 
   test("stateTone: the five known words only, exactly as written", () => {
