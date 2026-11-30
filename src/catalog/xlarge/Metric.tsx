@@ -10,9 +10,12 @@
  * one, a flat change muted. A change that is not a number draws nothing.
  * `accent` colours the card's edge (xlarge's colour name `rose`/`red`, or a
  * `Text.tone` word: `metricAccent`) and `hint` (a code) shows under it.
+ * An `icon` (a Basic Catalog icon name) draws beside the label, decorative
+ * (hidden from screen readers); another name draws no icon.
  */
 
-import { Text, View, computed, type JSX } from "nsh";
+import { Canvas, Path2D, Text, View, computed, token, type JSX } from "nsh";
+import { BASIC_ICON_PATHS } from "../basic/icon_paths";
 import {
   unwrapBinding,
   unwrapOptionalString,
@@ -43,6 +46,9 @@ const ACCENT_CLASS: Readonly<Record<TextTone, string>> = {
   accent: "border-primary",
   danger: "border-destructive",
 };
+const ICON_SIZE = 18;
+const ICON_VIEWBOX = 24;
+const ICON_COLOR = "muted-foreground";
 
 export function createXlargeMetric(
   options: ResolvedXlargeOptions,
@@ -55,12 +61,17 @@ export function createXlargeMetric(
     const betterProp = props.bridge.prop("better");
     const accentProp = props.bridge.prop("accent");
     const hintProp = props.bridge.prop("hint");
+    const iconProp = props.bridge.prop("icon");
 
     const translated = (value: unknown): string | undefined => {
       const code = unwrapOptionalString(value);
       return code !== undefined ? options.translate(code) : undefined;
     };
     const label = computed(() => translated(labelProp()));
+    const iconPath = computed(() => {
+      const name = unwrapOptionalString(iconProp());
+      return name !== undefined ? BASIC_ICON_PATHS[name] : undefined;
+    });
     const hint = computed(() => translated(hintProp()));
     const format = computed(() => unwrapBinding(formatProp()));
     const value = computed(() => metricText(unwrapBinding(valueProp()), format()));
@@ -93,9 +104,32 @@ export function createXlargeMetric(
         accessibilityLabel={[label(), value(), changeLabel()].filter((part) => part).join(", ")}
       >
         <If when={label() !== undefined}>
-          <Text testID={`${props.testId}:label`} class="text-sm text-muted-foreground">
-            {label() ?? ""}
-          </Text>
+          <View testID={`${props.testId}:heading`} class="flex-row items-center gap-1">
+            <If when={iconPath() !== undefined}>
+              <Canvas
+                testID={`${props.testId}:icon`}
+                style={{ width: ICON_SIZE, height: ICON_SIZE }}
+                accessibilityElementsHidden={true}
+                importantForAccessibility="no-hide-descendants"
+                draw={(cx, size) => {
+                  const data = iconPath();
+                  if (data === undefined) {
+                    return;
+                  }
+                  const width = size.width > 0 ? size.width : ICON_SIZE;
+                  const height = size.height > 0 ? size.height : ICON_SIZE;
+                  cx.save();
+                  cx.scale(width / ICON_VIEWBOX, height / ICON_VIEWBOX);
+                  cx.fillStyle = token(ICON_COLOR);
+                  cx.fill(new Path2D(data), "evenodd");
+                  cx.restore();
+                }}
+              />
+            </If>
+            <Text testID={`${props.testId}:label`} class="text-sm text-muted-foreground">
+              {label() ?? ""}
+            </Text>
+          </View>
         </If>
         <Text testID={`${props.testId}:value`} class="text-2xl font-semibold text-foreground">
           {value()}

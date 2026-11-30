@@ -10,6 +10,9 @@
  * row order). `labelParams` fills the translated label. A text field with
  * `suggest` asks that action after a pause and lists its answer to pick or
  * ignore. Unknown inputs draw as text.
+ * `when` (a data binding) hides the field as `guardShown` says, and a
+ * hidden field's draft value is dropped, so it is not sent with the
+ * enclosing `Form`.
  *
  * The value lives in the enclosing `Form`'s draft (`FormDraftContext`), not in
  * the surface data model: xlarge's catalog binds no property to it.
@@ -26,6 +29,7 @@ import type { A2uiComponentRenderer } from "../../renderer/registry";
 import {
   FormDraftContext,
   createFormDraft,
+  readGuard,
   type ResolvedXlargeOptions,
 } from "./context";
 import { sendXlargeAction } from "./ask";
@@ -35,6 +39,7 @@ import {
   actionContext,
   fieldControl,
   fieldOptions,
+  guardShown,
   isBlank,
   messageText,
   recordRowsPath,
@@ -70,8 +75,10 @@ export function createXlargeField(
     const valueKeyProp = props.bridge.prop("value");
     const showProp = props.bridge.prop("show");
     const suggestProp = props.bridge.prop("suggest");
+    const whenProp = props.bridge.prop("when");
 
     const name = computed(() => asText(fieldProp()));
+    const shown = computed(() => guardShown(readGuard(whenProp()), undefined));
     const control = computed(() => fieldControl(inputProp()));
     const label = computed(() => {
       const code = unwrapOptionalString(labelProp());
@@ -97,6 +104,29 @@ export function createXlargeField(
       return isBlank(typed) ? fallback() : typed;
     });
     const error = computed(() => draft.errors()[name()]);
+    // A hidden field drops its value so the enclosing form cannot send it.
+    effect(() => {
+      if (shown()) {
+        return;
+      }
+      const field = name();
+      draft.values.update((prev) => {
+        if (!(field in prev)) {
+          return prev;
+        }
+        const next = { ...prev };
+        delete next[field];
+        return next;
+      });
+      draft.errors.update((prev) => {
+        if (!(field in prev)) {
+          return prev;
+        }
+        const next = { ...prev };
+        delete next[field];
+        return next;
+      });
+    });
 
     const rowsPath = computed(() =>
       control() === "select" || control() === "records"
@@ -249,6 +279,7 @@ export function createXlargeField(
     const dateOpen = signal(false);
 
     return (
+      <If when={shown()}>
       <View testID={`${props.testId}:container`} class="gap-1.5">
         <If when={label().length > 0}>
           <Text
@@ -429,6 +460,7 @@ export function createXlargeField(
           </Text>
         </If>
       </View>
+      </If>
     );
   };
 }

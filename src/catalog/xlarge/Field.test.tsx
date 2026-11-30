@@ -598,4 +598,103 @@ describe("xlarge catalog Field", () => {
     expect(app.accessibility("role:checkbox[Ada]")?.name).toBe("Ada");
     expect(app.accessibility("id:s_fld_names:members:group")?.name).toBe("Members");
   });
+
+  test("an unset when path hides the field and a set one shows it", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages(
+          "s_fld_when",
+          [
+            { id: "root", component: "Form", submit: "save", submitLabel: "Save", children: ["title"] },
+            { id: "title", component: "Field", field: "title", input: "text", label: "f.name", when: { "@path": "/item/open" } },
+          ],
+          { item: {} },
+        ),
+        WORDS,
+      ),
+    );
+    expect(app.count("id:s_fld_when:title")).toBe(0);
+    await app.host.send("a2ui.message", {
+      version: "1.0",
+      updateDataModel: { surfaceId: "s_fld_when", path: "/item/open", value: true },
+    });
+    expect(app.count("id:s_fld_when:title")).toBe(1);
+    expect(app.shows("id:s_fld_when:title:label")).toBe(true);
+  });
+
+  test("changing the bound data flips field visibility", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages(
+          "s_fld_when_flip",
+          [
+            { id: "root", component: "Form", submit: "save", submitLabel: "Save", children: ["title"] },
+            { id: "title", component: "Field", field: "title", input: "text", label: "f.name", when: { "@path": "/item/open" } },
+          ],
+          { item: { open: true } },
+        ),
+        WORDS,
+      ),
+    );
+    expect(app.count("id:s_fld_when_flip:title")).toBe(1);
+    await app.host.send("a2ui.message", {
+      version: "1.0",
+      updateDataModel: { surfaceId: "s_fld_when_flip", path: "/item/open", value: false },
+    });
+    expect(app.count("id:s_fld_when_flip:title")).toBe(0);
+    await app.host.send("a2ui.message", {
+      version: "1.0",
+      updateDataModel: { surfaceId: "s_fld_when_flip", path: "/item/open", value: true },
+    });
+    expect(app.count("id:s_fld_when_flip:title")).toBe(1);
+  });
+
+  test("a hidden field value is not sent with the form", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages(
+          "s_fld_when_value",
+          [
+            { id: "root", component: "Form", submit: "save", submitLabel: "Save", children: ["title", "note"] },
+            { id: "title", component: "Field", field: "title", input: "text", label: "f.name", when: { "@path": "/item/open" } },
+            { id: "note", component: "Field", field: "note", input: "note", label: "f.note" },
+          ],
+          { item: { open: true } },
+        ),
+        WORDS,
+      ),
+    );
+    await app.type("id:s_fld_when_value:title", "Secret");
+    await app.type("id:s_fld_when_value:note", "Kept");
+    await app.host.send("a2ui.message", {
+      version: "1.0",
+      updateDataModel: { surfaceId: "s_fld_when_value", path: "/item/open", value: false },
+    });
+    expect(app.count("id:s_fld_when_value:title")).toBe(0);
+    await app.press("id:s_fld_when_value:root:submit");
+    expect(sentActions(app)).toEqual([
+      { name: "save", sourceComponentId: "root", context: { note: "Kept" } },
+    ]);
+  });
+
+  test("a field without when draws and sends exactly as before", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        fieldForm("s_fld_no_when", [
+          { id: "title", component: "Field", field: "title", input: "text", label: "f.name" },
+        ]),
+        WORDS,
+      ),
+    );
+    expect(app.texts()).toEqual(["Name", "Save"]);
+    await app.type("id:s_fld_no_when:title", "Fleet");
+    await app.press("id:s_fld_no_when:root:submit");
+    expect(sentActions(app)).toEqual([
+      { name: "save", sourceComponentId: "root", context: { title: "Fleet" } },
+    ]);
+  });
 });

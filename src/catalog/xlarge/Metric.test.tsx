@@ -150,4 +150,82 @@ describe("xlarge catalog Metric", () => {
     expect(metricAccent("accent")).toBe("accent");
     expect(metricAccent(undefined)).toBe("plain");
   });
+
+  test("a known icon name draws the icon", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages(
+          "s_metric_icon",
+          [
+            { id: "root", component: "Card", plain: true, children: ["revenue"] },
+            { id: "revenue", component: "Metric", label: "crm.kpi.revenue", value: { "@path": "/v" }, icon: "star" },
+          ],
+          { v: 42 },
+        ),
+        WORDS,
+      ),
+    );
+    expect(reportedErrors(app)).toEqual([]);
+    expect(app.count("id:s_metric_icon:revenue:icon")).toBe(1);
+    expect(app.texts()).toEqual(["Revenue", "42"]);
+  });
+
+  test("an unknown icon name draws none", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages(
+          "s_metric_icon_unknown",
+          [
+            { id: "root", component: "Card", plain: true, children: ["revenue"] },
+            { id: "revenue", component: "Metric", label: "crm.kpi.revenue", value: { "@path": "/v" }, icon: "no-such-icon" },
+          ],
+          { v: 42 },
+        ),
+        WORDS,
+      ),
+    );
+    expect(reportedErrors(app)).toEqual([]);
+    expect(app.count("id:s_metric_icon_unknown:revenue:icon")).toBe(0);
+    expect(app.texts()).toEqual(["Revenue", "42"]);
+  });
+
+  test("no icon draws as before", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages(
+          "s_metric_no_icon",
+          [
+            { id: "root", component: "Card", plain: true, children: ["revenue"] },
+            { id: "revenue", component: "Metric", label: "crm.kpi.revenue", value: { "@path": "/v" } },
+          ],
+          { v: 42 },
+        ),
+        WORDS,
+      ),
+    );
+    expect(reportedErrors(app)).toEqual([]);
+    expect(app.count("id:s_metric_no_icon:revenue:icon")).toBe(0);
+    expect(app.texts()).toEqual(["Revenue", "42"]);
+  });
+
+  test("the accessible name stays the label and value", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages(
+          "s_metric_icon_name",
+          [
+            { id: "root", component: "Card", plain: true, children: ["revenue"] },
+            { id: "revenue", component: "Metric", label: "crm.kpi.revenue", value: { "@path": "/v" }, icon: "star" },
+          ],
+          { v: 42 },
+        ),
+        WORDS,
+      ),
+    );
+    expect(app.accessibility("id:s_metric_icon_name:revenue")?.name).toBe("Revenue, 42");
+  });
 });
