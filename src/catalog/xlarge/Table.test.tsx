@@ -60,6 +60,66 @@ describe("xlarge catalog Table", () => {
     expect(app.shows("id:s_tbl:root:empty")).toBe(true);
   });
 
+  test("draws a column's range, unit, below line and tones", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages(
+          "s_tbl_props",
+          [
+            {
+              id: "root",
+              component: "Table",
+              columns: [
+                { field: "parameter", label: "col.parameter", below: "methodCode", grow: true },
+                { field: "value", label: "col.value", format: "decimal", unitField: "unit" },
+                { field: "minValue", label: "col.limits", format: "range", until: "maxValue", unitField: "unit" },
+                {
+                  field: "verdict",
+                  label: "col.verdict",
+                  enumPrefix: "verdict.",
+                  tones: { in_spec: "success", out_of_spec: "danger" },
+                },
+              ],
+              rows: { "@path": "/rows" },
+            },
+          ],
+          {
+            rows: [
+              {
+                id: "r1",
+                parameter: "Conductivity",
+                methodCode: "COND",
+                value: "7.2",
+                unit: "kg",
+                minValue: "0",
+                maxValue: "12.5",
+                verdict: "out_of_spec",
+              },
+              { id: "r2", parameter: "", methodCode: "", value: null, unit: "kg", minValue: null, maxValue: null, verdict: null },
+            ],
+          },
+        ),
+        {
+          "col.parameter": "Parameter",
+          "col.value": "Value",
+          "col.limits": "Limits",
+          "col.verdict": "Verdict",
+          "verdict.in_spec": "In spec",
+          "verdict.out_of_spec": "Out of spec",
+        },
+      ),
+    );
+    expect(reportedErrors(app)).toEqual([]);
+    expect(app.texts()).toEqual([
+      "Parameter", "Value", "Limits", "Verdict",
+      "Conductivity", "COND", "7.20 kg", "0.00 – 12.50 kg", "Out of spec",
+      "", "", "", "",
+    ]);
+    expect(app.shows("id:s_tbl_props:root:below:id:r1:parameter")).toBe(true);
+    expect(app.shows("id:s_tbl_props:root:below:id:r2:parameter")).toBe(false);
+  });
+
   test("a list of codes under `enumPrefix` is translated entry by entry", async () => {
     // As xlarge's audit history sends it: `changed`, `format = "list"`, `enumPrefix = ""`.
     const app = await open(

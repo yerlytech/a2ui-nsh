@@ -4,10 +4,10 @@
  * Shows one record's labelled values: `record` (a data binding,
  * `{"@path": "/deal"}`) under `rows` (a list or a data binding to one, of
  * `Table.columns`-style entries: `field`, `label` code, `format`,
- * `enumPrefix`, `edit`; or bare field names). Without `rows` every plain value
- * of the record shows under its key; `skipEmpty` leaves out values that hold
- * nothing, except one that may be filled in. A value that holds nothing reads
- * as a dash.
+ * `unitField`, `tones`, `enumPrefix`, `edit`; or bare field names). Without
+ * `rows` every plain value of the record shows under its key; `skipEmpty`
+ * leaves out values that hold nothing, except one that may be filled in. A
+ * value that holds nothing reads as a dash.
  *
  * Where the screen names `update`, a row with `edit` is corrected in place,
  * as xlarge's client does (spec 009; there is no edit button): pressing the
@@ -26,6 +26,7 @@ import {
 } from "../../renderer/A2uiSurface";
 import type { A2uiComponentRenderer } from "../../renderer/registry";
 import { BUTTON_CLASS, BUTTON_TEXT_CLASS, sendXlargeAction } from "./ask";
+import { toneColor } from "./Chart";
 import type { ResolvedXlargeOptions } from "./context";
 import {
   detailEditContext,
@@ -42,6 +43,10 @@ function asText(value: unknown): string {
 function keyboardFor(input: string): KeyboardType {
   const control = fieldControl(input);
   return control === "number" ? "decimal-pad" : control === "email" ? "email-address" : "default";
+}
+
+function toneStyle(tone: DetailEntry["tone"]): { readonly color?: string } {
+  return tone !== undefined ? { color: toneColor(tone) } : {};
 }
 
 export function createXlargeDetail(
@@ -122,7 +127,11 @@ export function createXlargeDetail(
                   <Text
                     testID={`${props.testId}:value:${entry().field}`}
                     class="min-w-0 flex-1 text-sm text-foreground"
-                    style={{ numberOfLines: 1, textOverflow: "ellipsis" }}
+                    style={{
+                      numberOfLines: 1,
+                      textOverflow: "ellipsis",
+                      ...toneStyle(entry().tone),
+                    }}
                   >
                     {entry().text === "" ? "—" : entry().text}
                   </Text>
@@ -137,7 +146,14 @@ export function createXlargeDetail(
                       class="min-h-[44px] min-w-0 flex-1 flex-row items-center rounded-(--radius) px-2 hover:bg-muted focus-visible:outline-2"
                       onPress={() => begin(entry())}
                     >
-                      <Text class="text-sm text-foreground" style={{ numberOfLines: 1, textOverflow: "ellipsis" }}>
+                      <Text
+                        class="text-sm text-foreground"
+                        style={{
+                          numberOfLines: 1,
+                          textOverflow: "ellipsis",
+                          ...toneStyle(entry().tone),
+                        }}
+                      >
                         {entry().text === "" ? "—" : entry().text}
                       </Text>
                     </Button>

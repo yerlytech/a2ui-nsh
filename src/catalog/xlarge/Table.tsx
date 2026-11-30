@@ -2,7 +2,8 @@
  * xlarge catalog `Table` (`tech.yerly.xlarge/v1`) on Native Shell.
  *
  * Draws `rows` (a data binding, `{"@path": "/deals"}`) under `columns`
- * (`field`, `label` code, `format`, `enumPrefix`, `grow`). A row press sends
+ * (`field`, `label` code, `format`, `enumPrefix`, `grow`, `tones`, `toneField`,
+ * `unitField`, `below`, `until`). A row press sends
  * `rowAction` with the row's `id` as an A2UI 1.0 `action` event. With
  * `search: true` and a `searchAction`, a search box sends that action with
  * `searchInput` plus `query` when the person submits it; the agent answers
@@ -25,16 +26,28 @@ import {
   type A2uiComponentProps,
 } from "../../renderer/A2uiSurface";
 import type { A2uiComponentRenderer } from "../../renderer/registry";
+import { toneColor } from "./Chart";
 import type { ResolvedXlargeOptions } from "./context";
 import {
+  appendUnit,
+  cellTone,
   eventPayload,
   formatCell,
+  formatRange,
   tableColumns,
   tableRows,
+  type StateTone,
+  type TableColumn,
 } from "./model";
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+interface CellView {
+  readonly text: string;
+  readonly below: string;
+  readonly tone?: StateTone;
 }
 
 function rowKey(row: Record<string, unknown>, index: number): string {
@@ -98,16 +111,40 @@ export function createXlargeTable(
       dispatch(action, asked);
     };
 
+    const cellClass = (grow: boolean): string =>
+      grow ? "min-w-48 flex-1 px-3 py-2" : "w-32 px-3 py-2";
+
+    // One cell as xlarge's client draws it: the range or formatted value with
+    // its unit, the muted second line, and the tone word for its colour.
+    const cellOf = (row: Record<string, unknown>, column: TableColumn): CellView => {
+      const value = row[column.field];
+      const text =
+        column.format === "range"
+          ? formatRange(value, column.until !== undefined ? row[column.until] : undefined)
+          : formatCell(value, column, options.translate);
+      const shown = appendUnit(
+        text,
+        column.unitField !== undefined ? row[column.unitField] : undefined,
+      );
+      const tone = cellTone(value, shown, column, row);
+      return {
+        text: shown,
+        below:
+          column.below !== undefined
+            ? formatCell(row[column.below], {}, options.translate)
+            : "",
+        ...(tone !== undefined ? { tone } : {}),
+      };
+    };
+
+    const cellStyle = (tone: StateTone | undefined) =>
+      tone !== undefined ? { color: toneColor(tone) } : undefined;
+
     // A row that opens something is named by its first column, as a link is.
     const rowLabel = (row: Record<string, unknown>): string | undefined => {
       const first = columns()[0];
-      return rowAction() !== undefined && first !== undefined
-        ? formatCell(row[first.field], first, options.translate)
-        : undefined;
+      return rowAction() !== undefined && first !== undefined ? cellOf(row, first).text : undefined;
     };
-
-    const cellClass = (grow: boolean): string =>
-      grow ? "min-w-48 flex-1 px-3 py-2" : "w-32 px-3 py-2";
 
     return (
       <View testID={`${props.testId}:container`} class="gap-2">
@@ -159,13 +196,30 @@ export function createXlargeTable(
                     onPress={rowAction() !== undefined ? () => openRow(entry().row) : undefined}
                   >
                     <Each of={columns()} key={(column) => column.field}>
-                      {(column) => (
-                        <TableCell class={cellClass(column().grow)}>
-                          <Text class="text-sm text-foreground">
-                            {formatCell(entry().row[column().field], column(), options.translate)}
-                          </Text>
-                        </TableCell>
-                      )}
+                      {(column) => {
+                        const cell = cellOf(entry().row, column());
+                        return (
+                          <TableCell class={cellClass(column().grow)}>
+                            <View class="gap-1">
+                              <Text
+                                testID={props.testId + ":cell:" + entry().key + ":" + column().field}
+                                class="text-sm text-foreground"
+                                style={cellStyle(cell.tone)}
+                              >
+                                {cell.text}
+                              </Text>
+                              <If when={cell.below !== ""}>
+                                <Text
+                                  testID={props.testId + ":below:" + entry().key + ":" + column().field}
+                                  class="text-xs text-muted-foreground"
+                                >
+                                  {cell.below}
+                                </Text>
+                              </If>
+                            </View>
+                          </TableCell>
+                        );
+                      }}
                     </Each>
                   </View>
                 </TableRow>

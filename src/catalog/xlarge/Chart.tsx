@@ -60,9 +60,14 @@ const TONE_TOKEN: Readonly<Record<StateTone, Parameters<typeof token>[0]>> = {
   danger: "destructive",
 };
 
+/** xlarge's tone word as the theme colour it stands for. */
+export function toneColor(tone: StateTone): string {
+  return String(token(TONE_TOKEN[tone]));
+}
+
 function pointColor(point: ChartPoint, index: number): string {
   return point.tone !== undefined
-    ? String(token(TONE_TOKEN[point.tone]))
+    ? toneColor(point.tone)
     : String(token(PALETTE[index % PALETTE.length] ?? "chart-1"));
 }
 

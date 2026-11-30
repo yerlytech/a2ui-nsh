@@ -207,7 +207,7 @@ describe("xlarge's captured display screens (2026-11-24)", () => {
     expect(app.shows(`${id}:table:row:id:01M86HRWQY61YTDH6PBJGSWNH7`)).toBe(true);
     expect(app.texts()).toContain("Approved a result");
     expect(app.shows(`${id}:history:row:id:01M86HRWR7FAP2TETBHHFAC9S7`)).toBe(true);
-    for (const words of ["Conductivity", "7.20", "No spec", "Approved"]) {
+    for (const words of ["Conductivity", "7.20 kg", "No spec", "Approved"]) {
       expect(app.texts()).toContain(words);
     }
 
