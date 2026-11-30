@@ -2325,6 +2325,7 @@ export function boardMoveBody(
     row["id"] === null ||
     row["version"] === undefined ||
     row["version"] === null ||
+    scalarText(column) === "" ||
     scalarText(row[group]) === scalarText(column)
   ) {
     return undefined;

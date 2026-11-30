@@ -1160,4 +1160,8 @@ describe("Table board helpers", () => {
   test("boardMoveBody allows no move without a move action", () => {
     expect(boardMoveBody({ id: "r1", version: 4, state: "active" }, "state", undefined, undefined, "won")).toBeUndefined();
   });
+
+  test("boardMoveBody allows no move to the empty column", () => {
+    expect(boardMoveBody({ id: "r1", version: 4, state: "active" }, "state", "deals.move", undefined, "")).toBeUndefined();
+  });
 });

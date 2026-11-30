@@ -1,5 +1,6 @@
 import { describe, expect, open, test } from "nsh/test";
 import captured from "../../../tests/fixtures/xlarge/crm-deals.json";
+import capturedJob from "../../../tests/fixtures/xlarge/imports.job-captured.json";
 import {
   HARNESS,
   announced,
@@ -29,6 +30,43 @@ const ROWS = [
   { id: "r1", title: "First", state: "won", amount: "1200.5", on: "2026-01-02T10:00:00Z" },
   { id: "r2", title: "Second", state: "won", amount: "7", on: null },
 ];
+
+const BOARD_WORDS = {
+  ...WORDS,
+  "crm.state.active": "Active",
+  "crm.state.won": "Won",
+  "crm.state.lost": "Lost",
+  "list.board": "Board",
+  "list.list": "Rows",
+  "list.move": "Move to",
+  "list.column_count": "{count} cards",
+};
+
+function capturedBoardMessages(): unknown[] {
+  return captured.messages.map((message) => {
+    const raw = message as unknown as {
+      updateComponents?: { surfaceId: string; components: Record<string, unknown>[] };
+    };
+    if (raw.updateComponents === undefined) {
+      return message;
+    }
+    return {
+      ...raw,
+      updateComponents: {
+        ...raw.updateComponents,
+        components: raw.updateComponents.components.map((node) => node["id"] === "table" ? {
+          ...node,
+          boardFirst: true,
+          card: "title",
+          group: "state",
+          groupOptions: ["active", "won", "lost"],
+          groupPrefix: "crm.state.",
+          move: "crm.move_deal",
+        } : node),
+      },
+    };
+  });
+}
 
 describe("xlarge catalog Table", () => {
   test("draws headers and formatted rows bound by @path, and follows data updates", async () => {
@@ -247,6 +285,95 @@ describe("xlarge catalog Table", () => {
       { limit: 50 },
       { limit: 50, query: "acme" },
       { limit: 50 },
+    ]);
+  });
+
+  test("the captured crm.deals board opens first with translated column labels and counts", async () => {
+    const app = await open(HARNESS, harnessOptions(capturedBoardMessages(), BOARD_WORDS));
+    expect(app.shows("id:crm.deals:table:board")).toBe(true);
+    expect(app.shows("id:crm.deals:table")).toBe(false);
+
+    await app.host.send("a2ui.message", {
+      version: "1.0",
+      updateDataModel: {
+        surfaceId: "crm.deals",
+        path: "/deals",
+        value: [
+          { id: "d1", title: "Forklift fleet", state: "active", version: 2 },
+          { id: "d2", title: "Warehouse", state: "active", version: 5 },
+          { id: "d3", title: "Delivery", state: "won", version: 1 },
+        ],
+      },
+    });
+    expect(app.texts()).toContain("Forklift fleet");
+    expect(app.accessibility("id:crm.deals:table:board:column:active")?.name).toBe("Active: 2 cards");
+    expect(app.accessibility("id:crm.deals:table:board:column:won")?.name).toBe("Won: 1 cards");
+    expect(app.accessibility("id:crm.deals:table:board:column:lost")?.name).toBe("Lost: 0 cards");
+    expect(reportedErrors(app)).toEqual([]);
+  });
+
+  test("a captured grouped list without boardFirst opens as rows and its named toggle shows the board", async () => {
+    const app = await open(HARNESS, harnessOptions([...capturedJob.messages], {
+      "list.board": "Board",
+      "list.list": "Rows",
+      "list.column_count": "{count} cards",
+    }));
+    expect(app.shows("id:imports.job:table")).toBe(true);
+    expect(app.shows("id:imports.job:table:board")).toBe(false);
+    expect(app.accessibility("id:imports.job:table:toggle")?.name).toBe("Board");
+
+    await app.press("id:imports.job:table:toggle");
+    expect(app.shows("id:imports.job:table")).toBe(false);
+    expect(app.shows("id:imports.job:table:board")).toBe(true);
+    expect(app.accessibility("id:imports.job:table:toggle")?.name).toBe("Rows");
+    expect(reportedErrors(app)).toEqual([]);
+  });
+
+  test("moving a card entirely from the keyboard sends move and then follows the current screen", async () => {
+    const app = await open(HARNESS, {
+      ...harnessOptions(surfaceMessages(
+        "s_board_move",
+        [{
+          id: "root",
+          component: "Table",
+          columns: COLUMNS,
+          rows: { "@path": "/rows" },
+          boardFirst: true,
+          card: "title",
+          group: "state",
+          groupOptions: ["active", "won"],
+          move: "deals.move",
+          moveField: "stage",
+        }],
+        { rows: [{ id: "r1", title: "First", state: "active", version: 3 }] },
+      ), BOARD_WORDS),
+      platform: "macos",
+    });
+    expect(app.shows("id:s_board_move:root:card:id:r1:move:menu")).toBe(true);
+    await app.keyboard.press("tab");
+    await app.keyboard.press("tab");
+    await app.keyboard.press("enter");
+
+    expect(sentActions(app)).toEqual([
+      { name: "deals.move", sourceComponentId: "root", context: { id: "r1", version: 3, stage: "won" } },
+      { name: "screen:s_board_move", sourceComponentId: "root", context: {} },
+    ]);
+    expect(reportedErrors(app)).toEqual([]);
+  });
+
+  test("pressing a captured board card sends rowAction with only its id", async () => {
+    const app = await open(HARNESS, harnessOptions(capturedBoardMessages(), BOARD_WORDS));
+    await app.host.send("a2ui.message", {
+      version: "1.0",
+      updateDataModel: {
+        surfaceId: "crm.deals",
+        path: "/deals",
+        value: [{ id: "d1", title: "Forklift fleet", state: "active", version: 2 }],
+      },
+    });
+    await app.press("id:crm.deals:table:card:id:d1");
+    expect(sentActions(app)).toEqual([
+      { name: "screen:crm.deal", sourceComponentId: "table", context: { id: "d1" } },
     ]);
   });
 });

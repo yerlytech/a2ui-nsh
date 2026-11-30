@@ -9,6 +9,9 @@
  * `searchInput` plus `query` when the person submits it; the agent answers
  * with an `updateDataModel` of the rows. With `listAction`, the More button
  * sends `listInput` plus the last answer's cursor and appends its answer rows.
+ * A non-empty `group` also offers a grouped card board (first when
+ * `boardFirst` is true); cards open their row and keyboard-reachable column
+ * choices send `move`, then refresh the current screen.
  */
 
 import { Text, View, computed, effect, signal, type JSX } from "nsh";
@@ -28,11 +31,13 @@ import {
   type A2uiComponentProps,
 } from "../../renderer/A2uiSurface";
 import type { A2uiComponentRenderer } from "../../renderer/registry";
-import { BUTTON_CLASS, BUTTON_TEXT_CLASS, sendXlargeAction } from "./ask";
+import { BUTTON_CLASS, BUTTON_TEXT_CLASS, sendXlargeAction, sendXlargeActionWithAfter } from "./ask";
+import { XlargeBoard } from "./Board";
 import { toneColor } from "./Chart";
 import type { ResolvedXlargeOptions } from "./context";
 import {
   appendUnit,
+  boardMoveBody,
   cellTone,
   eventPayload,
   firstTablePage,
@@ -75,6 +80,16 @@ export function createXlargeTable(
     const searchInputProp = props.bridge.prop("searchInput");
     const listActionProp = props.bridge.prop("listAction");
     const listInputProp = props.bridge.prop("listInput");
+    const boardFirstProp = props.bridge.prop("boardFirst");
+    const cardProp = props.bridge.prop("card");
+    const groupProp = props.bridge.prop("group");
+    const groupOptionsProp = props.bridge.prop("groupOptions");
+    const groupColumnsProp = props.bridge.prop("groupColumns");
+    const groupColumnValueProp = props.bridge.prop("groupColumnValue");
+    const groupColumnLabelProp = props.bridge.prop("groupColumnLabel");
+    const groupPrefixProp = props.bridge.prop("groupPrefix");
+    const moveProp = props.bridge.prop("move");
+    const moveFieldProp = props.bridge.prop("moveField");
 
     const columns = computed(() => tableColumns(columnsProp()));
     const rows = computed(() => tableRows(unwrapBinding(rowsProp())));
@@ -104,6 +119,10 @@ export function createXlargeTable(
         }
       | undefined;
     const drawnRows = computed(() => loaded() ?? rows());
+    const group = computed(() => unwrapOptionalString(groupProp()));
+    const move = computed(() => unwrapOptionalString(moveProp()));
+    const boardSelected = signal(group() !== undefined && boardFirstProp() === true);
+    const boardShown = computed(() => group() !== undefined && boardSelected());
 
     effect(() => {
       const answer = rawAnswer();
@@ -131,6 +150,14 @@ export function createXlargeTable(
       const action = rowAction();
       if (action !== undefined && row["id"] !== undefined) {
         dispatch(action, { id: row["id"] });
+      }
+    };
+
+    const moveRow = (row: Record<string, unknown>, column: string): void => {
+      const action = move();
+      const body = boardMoveBody(row, group(), action, unwrapOptionalString(moveFieldProp()), column);
+      if (action !== undefined && body !== undefined) {
+        void sendXlargeActionWithAfter(props, action, body, () => props.store.surfaceId);
       }
     };
 
@@ -221,6 +248,19 @@ export function createXlargeTable(
             onSubmit={(event) => search(event.text)}
           />
         </If>
+        <If when={group() !== undefined}>
+          <Button
+            testID={`${props.testId}:toggle`}
+            accessibilityLabel={options.translate(boardShown() ? "list.list" : "list.board")}
+            class={BUTTON_CLASS.secondary}
+            onPress={() => boardSelected.set(!boardSelected())}
+          >
+            <Text class={BUTTON_TEXT_CLASS.secondary}>
+              {options.translate(boardShown() ? "list.list" : "list.board")}
+            </Text>
+          </Button>
+        </If>
+        <If when={!boardShown()}>
         <Table
           testID={props.testId}
           accessibilityLabel={title()}
@@ -284,6 +324,29 @@ export function createXlargeTable(
             </Each>
           </TableBody>
         </Table>
+        </If>
+        <If when={boardShown()}>
+          <XlargeBoard
+            testId={props.testId}
+            rows={() => drawnRows()}
+            group={() => group() ?? ""}
+            card={() => unwrapOptionalString(cardProp())}
+            groupOptions={() => unwrapBinding(groupOptionsProp())}
+            groupColumns={() => unwrapBinding(groupColumnsProp())}
+            groupColumnValue={() => unwrapOptionalString(groupColumnValueProp())}
+            groupColumnLabel={() => unwrapOptionalString(groupColumnLabelProp())}
+            groupPrefix={() => {
+              const prefix = unwrapBinding(groupPrefixProp());
+              return typeof prefix === "string" ? prefix : undefined;
+            }}
+            move={() => move()}
+            moveField={() => unwrapOptionalString(moveFieldProp())}
+            translate={options.translate}
+            opens={() => rowAction() !== undefined}
+            onOpen={openRow}
+            onMove={moveRow}
+          />
+        </If>
         <If when={listAction() !== undefined && page().hasMore}>
           <Button
             testID={`${props.testId}:more`}
