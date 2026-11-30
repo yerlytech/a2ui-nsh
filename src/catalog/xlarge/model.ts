@@ -86,7 +86,9 @@ function scalarText(value: unknown): string {
 /**
  * The options of a `choice`, `record` or `records` field.
  *
- * - `choice`: `options` lists the values; with `optionPrefix` each title is the
+ * - `choice`: `optionsAt` reads the values from its data binding and wins over
+ *   inline `options`, even when the path holds no list. Without `optionsAt`,
+ *   `options` lists the values. With `optionPrefix` each title is the
  *   translation of `optionPrefix + value`, otherwise the value itself.
  * - `record` and `records`: the rows sit in the data model under the key `from` names
  *   (`/partners.list`); `value` names the row key sent, `show` the key shown.
@@ -103,7 +105,9 @@ export function fieldOptions(
     prefix !== undefined ? translate(`${prefix}${raw}`) : raw;
 
   if (props["input"] === "choice") {
-    const options = Array.isArray(props["options"]) ? props["options"] : [];
+    const hasOptionsAt = Object.prototype.hasOwnProperty.call(props, "optionsAt");
+    const source = hasOptionsAt ? props["optionsAt"] : props["options"];
+    const options = Array.isArray(source) ? source : [];
     return options.map((option) => {
       const value = scalarText(option);
       return { value, title: title(value) };
@@ -127,6 +131,26 @@ export function fieldOptions(
     out.push({ value, title: title(scalarText(row[showKey])) });
   }
   return out;
+}
+
+/** The pause and answer size xlarge's suggestion box uses. */
+export const SUGGEST_PAUSE_MS = 300;
+export const SUGGEST_LIMIT = 5;
+
+/** The trimmed query a suggestion ask uses, or `undefined` below three characters. */
+export function suggestQuery(value: unknown): string | undefined {
+  const query = scalarText(value).trim();
+  return query.length >= 3 ? query : undefined;
+}
+
+/** The strings a suggest action answered with, directly or under `suggestions`. */
+export function suggestionItems(answer: unknown): readonly string[] {
+  const list = Array.isArray(answer)
+    ? answer
+    : isRecord(answer) && Array.isArray(answer["suggestions"])
+      ? answer["suggestions"]
+      : [];
+  return list.map(scalarText).filter((item) => item.length > 0);
 }
 
 /** The data-model path a `record` or `records` field reads its rows from (`/<from>`). */

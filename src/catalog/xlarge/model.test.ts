@@ -56,6 +56,8 @@ import {
   recordRowsPath,
   reedSolomonRemainder,
   screenAction,
+  suggestQuery,
+  suggestionItems,
   tableColumns,
   textTone,
   type QrMatrix,
@@ -156,6 +158,43 @@ describe("xlarge catalog model", () => {
     expect(fieldOptions({ input: "choice", options: ["a"] }, undefined, upper)).toEqual([
       { value: "a", title: "a" },
     ]);
+  });
+
+  test("choice optionsAt reads its list as values and shown text", () => {
+    expect(
+      fieldOptions({ input: "choice", optionsAt: ["open", "closed"], optionPrefix: "st." }, undefined, upper),
+    ).toEqual([
+      { value: "open", title: "ST.OPEN" },
+      { value: "closed", title: "ST.CLOSED" },
+    ]);
+  });
+
+  test("choice optionsAt with an empty or missing list gives no options", () => {
+    expect(fieldOptions({ input: "choice", optionsAt: [] }, undefined, upper)).toEqual([]);
+    expect(fieldOptions({ input: "choice", optionsAt: undefined }, undefined, upper)).toEqual([]);
+    expect(fieldOptions({ input: "choice", optionsAt: null }, undefined, upper)).toEqual([]);
+  });
+
+  test("choice optionsAt wins over inline options", () => {
+    expect(
+      fieldOptions({ input: "choice", optionsAt: ["dynamic"], options: ["inline"] }, undefined, upper),
+    ).toEqual([{ value: "dynamic", title: "dynamic" }]);
+    expect(
+      fieldOptions({ input: "choice", optionsAt: undefined, options: ["inline"] }, undefined, upper),
+    ).toEqual([]);
+  });
+
+  test("suggest asks only for a trimmed query of at least three characters", () => {
+    expect(suggestQuery("ab")).toBe(undefined);
+    expect(suggestQuery("  ab  ")).toBe(undefined);
+    expect(suggestQuery("abc")).toBe("abc");
+    expect(suggestQuery("  Forklift  ")).toBe("Forklift");
+  });
+
+  test("suggestionItems reads the answer as a list of nonempty text", () => {
+    expect(suggestionItems(["Ada", "", 7])).toEqual(["Ada", "7"]);
+    expect(suggestionItems({ suggestions: ["Grace", null] })).toEqual(["Grace"]);
+    expect(suggestionItems({ other: [] })).toEqual([]);
   });
 
   test("record options read value/show keys from rows, skipping rows without a value", () => {
