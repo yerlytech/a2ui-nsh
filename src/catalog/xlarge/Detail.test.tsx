@@ -175,4 +175,49 @@ describe("xlarge catalog Detail", () => {
     }
     expect(app.texts()).toContain("accounts-payable.department@cobaltharbor.example");
   });
+
+  test("`when` and `unless` follow their paths while an unguarded detail stays drawn", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages(
+          "s_detail_guard",
+          [
+            { id: "root", component: "Card", children: ["guarded", "hidden", "plain"] },
+            {
+              id: "guarded",
+              component: "Detail",
+              record: { "@path": "/item" },
+              rows: ["title"],
+              when: { "@path": "/item/archived" },
+            },
+            {
+              id: "hidden",
+              component: "Detail",
+              record: { "@path": "/item" },
+              rows: ["title"],
+              unless: { "@path": "/item/title" },
+            },
+            { id: "plain", component: "Detail", record: { "@path": "/item" }, rows: ["title"] },
+          ],
+          { item: { title: "Fleet" } },
+        ),
+      ),
+    );
+    expect(reportedErrors(app)).toEqual([]);
+    expect(app.shows("id:s_detail_guard:guarded")).toBe(false);
+    expect(app.shows("id:s_detail_guard:hidden")).toBe(false);
+    expect(app.shows("id:s_detail_guard:plain")).toBe(true);
+    expect(app.texts()).toEqual(["title", "Fleet"]);
+
+    await app.host.send("a2ui.message", {
+      version: "1.0",
+      updateDataModel: { surfaceId: "s_detail_guard", path: "/item/archived", value: true },
+    });
+    expect(app.shows("id:s_detail_guard:guarded")).toBe(true);
+    expect(app.shows("id:s_detail_guard:hidden")).toBe(false);
+    expect(app.shows("id:s_detail_guard:plain")).toBe(true);
+    expect(app.texts()).toEqual(["title", "Fleet", "title", "Fleet"]);
+    expect(reportedErrors(app)).toEqual([]);
+  });
 });

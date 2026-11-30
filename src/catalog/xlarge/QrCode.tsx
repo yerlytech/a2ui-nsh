@@ -11,7 +11,8 @@
  * The accessible name and the caption are only the translated `label` (the
  * host's `qrLabel` without one): the `link` text is never shown, since an
  * `otpauth:` link carries a TOTP secret. Such a link is offered as an "open
- * in app" button when the host can open links (`openUrl`).
+ * in app" button when the host can open links (`openUrl`). `when` (a data
+ * binding) hides it as `guardShown` says.
  */
 
 import { Canvas, Image, Text, View, computed, signal, type JSX } from "nsh";
@@ -23,8 +24,8 @@ import {
 } from "../../renderer/A2uiSurface";
 import type { A2uiComponentRenderer } from "../../renderer/registry";
 import { sanitizeMediaUrl } from "../basic/media_url";
-import type { ResolvedXlargeOptions } from "./context";
-import { encodeQr } from "./model";
+import { readGuard, type ResolvedXlargeOptions } from "./context";
+import { encodeQr, guardShown } from "./model";
 
 /** The side of a drawn code, in points. */
 const QR_SIDE = 176;
@@ -49,6 +50,8 @@ export function createXlargeQrCode(
     const srcProp = props.bridge.prop("src");
     const linkProp = props.bridge.prop("link");
     const labelProp = props.bridge.prop("label");
+    const whenProp = props.bridge.prop("when");
+    const shown = computed(() => guardShown(readGuard(whenProp()), undefined));
 
     const failedSrc = signal<string | undefined>(undefined);
     const src = computed(() => {
@@ -72,71 +75,73 @@ export function createXlargeQrCode(
     });
 
     return (
-      <View testID={`${props.testId}:container`} class="items-start gap-2">
-        <If when={src() !== undefined}>
-          <Image
-            testID={props.testId}
-            src={src()}
-            role="image"
-            accessibilityLabel={name()}
-            style={{ width: QR_SIDE, height: QR_SIDE, objectFit: "contain" }}
-            onError={() => failedSrc.set(src())}
-          />
-        </If>
-        <If when={matrix() !== undefined}>
-          <Canvas
-            testID={props.testId}
-            role="image"
-            accessibilityLabel={name()}
-            style={{ width: QR_SIDE, height: QR_SIDE }}
-            draw={(cx, size) => {
-              const qr = matrix();
-              if (qr === undefined) {
-                return;
-              }
-              const side = Math.min(size.width, size.height) > 0 ? Math.min(size.width, size.height) : QR_SIDE;
-              const cell = side / (qr.size + QUIET_ZONE * 2);
-              cx.fillStyle = "#ffffff";
-              cx.fillRect(0, 0, side, side);
-              cx.fillStyle = "#000000";
-              qr.rows.forEach((row, y) => {
-                row.forEach((dark, x) => {
-                  if (dark) {
-                    cx.fillRect((x + QUIET_ZONE) * cell, (y + QUIET_ZONE) * cell, cell, cell);
-                  }
+      <If when={shown()}>
+        <View testID={`${props.testId}:container`} class="items-start gap-2">
+          <If when={src() !== undefined}>
+            <Image
+              testID={props.testId}
+              src={src()}
+              role="image"
+              accessibilityLabel={name()}
+              style={{ width: QR_SIDE, height: QR_SIDE, objectFit: "contain" }}
+              onError={() => failedSrc.set(src())}
+            />
+          </If>
+          <If when={matrix() !== undefined}>
+            <Canvas
+              testID={props.testId}
+              role="image"
+              accessibilityLabel={name()}
+              style={{ width: QR_SIDE, height: QR_SIDE }}
+              draw={(cx, size) => {
+                const qr = matrix();
+                if (qr === undefined) {
+                  return;
+                }
+                const side = Math.min(size.width, size.height) > 0 ? Math.min(size.width, size.height) : QR_SIDE;
+                const cell = side / (qr.size + QUIET_ZONE * 2);
+                cx.fillStyle = "#ffffff";
+                cx.fillRect(0, 0, side, side);
+                cx.fillStyle = "#000000";
+                qr.rows.forEach((row, y) => {
+                  row.forEach((dark, x) => {
+                    if (dark) {
+                      cx.fillRect((x + QUIET_ZONE) * cell, (y + QUIET_ZONE) * cell, cell, cell);
+                    }
+                  });
                 });
-              });
-            }}
-          />
-        </If>
-        <If when={src() === undefined && matrix() === undefined}>
-          <View
-            testID={props.testId}
-            role="image"
-            accessibilityLabel={name()}
-            class="border border-border bg-muted"
-            style={{ width: QR_SIDE, height: QR_SIDE }}
-          />
-        </If>
-        <Text testID={`${props.testId}:label`} class="text-sm text-muted-foreground">
-          {name()}
-        </Text>
-        <If when={appLink() !== undefined}>
-          <Button
-            testID={`${props.testId}:open`}
-            accessibilityLabel={options.openInAppLabel}
-            class="min-h-[44px] flex-row items-center justify-center rounded-(--radius) border border-border bg-secondary px-4 py-2 hover:bg-muted active:opacity-80 focus-visible:outline-2"
-            onPress={() => {
-              const href = appLink();
-              if (href !== undefined) {
-                options.openUrl?.(href);
-              }
-            }}
-          >
-            <Text class="text-sm text-secondary-foreground">{options.openInAppLabel}</Text>
-          </Button>
-        </If>
-      </View>
+              }}
+            />
+          </If>
+          <If when={src() === undefined && matrix() === undefined}>
+            <View
+              testID={props.testId}
+              role="image"
+              accessibilityLabel={name()}
+              class="border border-border bg-muted"
+              style={{ width: QR_SIDE, height: QR_SIDE }}
+            />
+          </If>
+          <Text testID={`${props.testId}:label`} class="text-sm text-muted-foreground">
+            {name()}
+          </Text>
+          <If when={appLink() !== undefined}>
+            <Button
+              testID={`${props.testId}:open`}
+              accessibilityLabel={options.openInAppLabel}
+              class="min-h-[44px] flex-row items-center justify-center rounded-(--radius) border border-border bg-secondary px-4 py-2 hover:bg-muted active:opacity-80 focus-visible:outline-2"
+              onPress={() => {
+                const href = appLink();
+                if (href !== undefined) {
+                  options.openUrl?.(href);
+                }
+              }}
+            >
+              <Text class="text-sm text-secondary-foreground">{options.openInAppLabel}</Text>
+            </Button>
+          </If>
+        </View>
+      </If>
     );
   };
 }

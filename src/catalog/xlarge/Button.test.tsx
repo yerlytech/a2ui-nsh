@@ -167,4 +167,69 @@ describe("xlarge catalog Button", () => {
     expect(refused).toBe(true);
     expect(sentActions(app)).toEqual([]);
   });
+
+  test("guards show exactly one of a button pair and a hidden button sends nothing", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages(
+          "s_btn_guard",
+          [
+            { id: "root", component: "Card", children: ["archive", "restore", "plain"] },
+            {
+              id: "archive",
+              component: "Button",
+              action: "crm.deal.archive",
+              label: "Put away",
+              unless: { "@path": "/item/archived" },
+            },
+            {
+              id: "restore",
+              component: "Button",
+              action: "crm.deal.restore",
+              label: "Bring back",
+              when: { "@path": "/item/archived" },
+            },
+            { id: "plain", component: "Button", action: "crm.deal.refresh", label: "Always" },
+          ],
+          { item: {} },
+        ),
+      ),
+    );
+    expect(reportedErrors(app)).toEqual([]);
+    expect(app.texts()).toEqual(["Put away", "Always"]);
+    expect(app.count("id:s_btn_guard:archive")).toBe(1);
+    expect(app.count("id:s_btn_guard:restore")).toBe(0);
+
+    let refused = false;
+    try {
+      await app.press("id:s_btn_guard:restore");
+    } catch {
+      refused = true;
+    }
+    expect(refused).toBe(true);
+    expect(sentActions(app)).toEqual([]);
+
+    await app.host.send("a2ui.message", {
+      version: "1.0",
+      updateDataModel: { surfaceId: "s_btn_guard", path: "/item/archived", value: true },
+    });
+    expect(app.texts()).toEqual(["Bring back", "Always"]);
+    expect(app.count("id:s_btn_guard:archive")).toBe(0);
+    expect(app.count("id:s_btn_guard:restore")).toBe(1);
+
+    refused = false;
+    try {
+      await app.press("id:s_btn_guard:archive");
+    } catch {
+      refused = true;
+    }
+    expect(refused).toBe(true);
+    expect(sentActions(app)).toEqual([]);
+    await app.press("id:s_btn_guard:restore");
+    expect(sentActions(app)).toEqual([
+      { name: "crm.deal.restore", sourceComponentId: "restore", context: {} },
+    ]);
+    expect(reportedErrors(app)).toEqual([]);
+  });
 });

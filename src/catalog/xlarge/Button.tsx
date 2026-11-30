@@ -9,7 +9,8 @@
  * literal; with `version` (a binding) the read value is added as `version`
  * (`actionContext`). Once sent, `after` is followed (`screenAction`). With
  * `confirm` it asks first, the way `Confirm` does (`AskPanel`, `askStep`):
- * only yes sends.
+ * only yes sends. `when` and `unless` (data bindings) hide it as `guardShown`
+ * says.
  *
  * The point-of-sale properties (`add`, `cash`, `till`, `qty`, `product`,
  * `queue`, `digest`, `away`) are not read yet: no captured xlarge screen uses
@@ -32,11 +33,12 @@ import {
   BUTTON_TEXT_CLASS,
   sendXlargeActionWithAfter,
 } from "./ask";
-import type { ResolvedXlargeOptions } from "./context";
+import { readGuard, type ResolvedXlargeOptions } from "./context";
 import {
   actionContext,
   askStep,
   buttonVariant,
+  guardShown,
   messageText,
 } from "./model";
 
@@ -56,6 +58,9 @@ export function createXlargeButton(
     const contextProp = props.bridge.prop("context");
     const versionProp = props.bridge.prop("version");
     const afterProp = props.bridge.prop("after");
+    const whenProp = props.bridge.prop("when");
+    const unlessProp = props.bridge.prop("unless");
+    const shown = computed(() => guardShown(readGuard(whenProp()), readGuard(unlessProp())));
 
     const action = computed(() => unwrapOptionalString(actionProp()));
     const label = computed(() => {
@@ -100,52 +105,54 @@ export function createXlargeButton(
     };
 
     return (
-      <View testID={`${props.testId}:wrap`} class="gap-2">
-        <View class="flex-row">
-          <Button
-            testID={props.testId}
-            accessibilityLabel={label()}
-            disabled={action() === undefined || sending() || asking()}
-            class={BUTTON_CLASS[variant()]}
-            onPress={() => step("press")}
-          >
-            <If when={iconPath() !== undefined}>
-              <Canvas
-                testID={`${props.testId}:icon`}
-                style={{ width: ICON_SIZE, height: ICON_SIZE }}
-                accessibilityElementsHidden={true}
-                importantForAccessibility="no-hide-descendants"
-                draw={(cx, size) => {
-                  const data = iconPath();
-                  if (data === undefined) {
-                    return;
-                  }
-                  const width = size.width > 0 ? size.width : ICON_SIZE;
-                  const height = size.height > 0 ? size.height : ICON_SIZE;
-                  cx.save();
-                  cx.scale(width / ICON_VIEWBOX, height / ICON_VIEWBOX);
-                  cx.fillStyle = token(BUTTON_FOREGROUND[variant()]);
-                  cx.fill(new Path2D(data), "evenodd");
-                  cx.restore();
-                }}
-              />
-            </If>
-            <Text class={BUTTON_TEXT_CLASS[variant()]}>{label()}</Text>
-          </Button>
+      <If when={shown()}>
+        <View testID={`${props.testId}:wrap`} class="gap-2">
+          <View class="flex-row">
+            <Button
+              testID={props.testId}
+              accessibilityLabel={label()}
+              disabled={action() === undefined || sending() || asking()}
+              class={BUTTON_CLASS[variant()]}
+              onPress={() => step("press")}
+            >
+              <If when={iconPath() !== undefined}>
+                <Canvas
+                  testID={`${props.testId}:icon`}
+                  style={{ width: ICON_SIZE, height: ICON_SIZE }}
+                  accessibilityElementsHidden={true}
+                  importantForAccessibility="no-hide-descendants"
+                  draw={(cx, size) => {
+                    const data = iconPath();
+                    if (data === undefined) {
+                      return;
+                    }
+                    const width = size.width > 0 ? size.width : ICON_SIZE;
+                    const height = size.height > 0 ? size.height : ICON_SIZE;
+                    cx.save();
+                    cx.scale(width / ICON_VIEWBOX, height / ICON_VIEWBOX);
+                    cx.fillStyle = token(BUTTON_FOREGROUND[variant()]);
+                    cx.fill(new Path2D(data), "evenodd");
+                    cx.restore();
+                  }}
+                />
+              </If>
+              <Text class={BUTTON_TEXT_CLASS[variant()]}>{label()}</Text>
+            </Button>
+          </View>
+          <If when={asking()}>
+            <AskPanel
+              testId={`${props.testId}:ask`}
+              question={options.confirmQuestion}
+              yesLabel={label()}
+              cancelLabel={options.cancelLabel}
+              danger={variant() === "danger"}
+              busy={sending()}
+              onYes={() => step("yes")}
+              onCancel={() => step("cancel")}
+            />
+          </If>
         </View>
-        <If when={asking()}>
-          <AskPanel
-            testId={`${props.testId}:ask`}
-            question={options.confirmQuestion}
-            yesLabel={label()}
-            cancelLabel={options.cancelLabel}
-            danger={variant() === "danger"}
-            busy={sending()}
-            onYes={() => step("yes")}
-            onCancel={() => step("cancel")}
-          />
-        </If>
-      </View>
+      </If>
     );
   };
 }

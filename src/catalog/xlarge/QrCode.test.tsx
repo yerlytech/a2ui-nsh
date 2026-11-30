@@ -150,4 +150,40 @@ describe("xlarge catalog QrCode", () => {
     expect(app.shows("id:s_qr_empty:root")).toBe(true);
     expect(app.shows("label:QR code")).toBe(true);
   });
+
+  test("`when` hides the whole code until its path is set; an unguarded code stays drawn", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages(
+          "s_qr_guard",
+          [
+            { id: "root", component: "Card", children: ["guarded", "plain"] },
+            {
+              id: "guarded",
+              component: "QrCode",
+              link: { "@path": "/payLink" },
+              when: { "@path": "/sale/payQr" },
+            },
+            { id: "plain", component: "QrCode", link: { "@path": "/payLink" } },
+          ],
+          { sale: {}, payLink: "https://xlarge.test/pay/d1" },
+        ),
+      ),
+    );
+    expect(reportedErrors(app)).toEqual([]);
+    expect(app.shows("id:s_qr_guard:guarded")).toBe(false);
+    expect(app.shows("id:s_qr_guard:guarded:container")).toBe(false);
+    expect(app.shows("id:s_qr_guard:plain")).toBe(true);
+    expect(app.texts()).toEqual(["QR code"]);
+
+    await app.host.send("a2ui.message", {
+      version: "1.0",
+      updateDataModel: { surfaceId: "s_qr_guard", path: "/sale/payQr", value: true },
+    });
+    expect(app.shows("id:s_qr_guard:guarded")).toBe(true);
+    expect(app.shows("id:s_qr_guard:plain")).toBe(true);
+    expect(app.texts()).toEqual(["QR code", "QR code"]);
+    expect(reportedErrors(app)).toEqual([]);
+  });
 });
