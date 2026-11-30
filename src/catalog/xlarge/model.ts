@@ -28,7 +28,9 @@ export type FieldControl =
   | "number"
   | "date"
   | "datetime"
-  | "select";
+  | "select"
+  | "flag"
+  | "records";
 
 /**
  * Maps xlarge's `Field.input` onto a control. Anything this renderer does not
@@ -55,6 +57,10 @@ export function fieldControl(input: unknown): FieldControl {
     case "choice":
     case "record":
       return "select";
+    case "flag":
+      return "flag";
+    case "records":
+      return "records";
     default:
       return "text";
   }
@@ -78,11 +84,11 @@ function scalarText(value: unknown): string {
 }
 
 /**
- * The options of a `choice` or `record` field.
+ * The options of a `choice`, `record` or `records` field.
  *
  * - `choice`: `options` lists the values; with `optionPrefix` each title is the
  *   translation of `optionPrefix + value`, otherwise the value itself.
- * - `record`: the rows sit in the data model under the key `from` names
+ * - `record` and `records`: the rows sit in the data model under the key `from` names
  *   (`/partners.list`); `value` names the row key sent, `show` the key shown.
  *   With `optionPrefix` (even `""`) the shown value is a code to translate.
  */
@@ -123,7 +129,7 @@ export function fieldOptions(
   return out;
 }
 
-/** The data-model path a `record` field reads its rows from (`/<from>`). */
+/** The data-model path a `record` or `records` field reads its rows from (`/<from>`). */
 export function recordRowsPath(from: unknown): string | undefined {
   if (typeof from !== "string" || from.length === 0) {
     return undefined;
@@ -141,6 +147,8 @@ export interface FieldSpec {
   readonly required: boolean;
   /** The resolved `Field.default`, if any. */
   readonly fallback: unknown;
+  /** `Field.input` is `"flag"`: a required flag is held only by `true`. */
+  readonly flag?: boolean;
 }
 
 /** True for a value a person has not given: `undefined`, `null`, `""`, or `[]`. */
@@ -194,7 +202,11 @@ export function missingRequired(
 ): readonly string[] {
   const held = heldValues(fields, draft);
   return fields
-    .filter((field) => field.required && isBlank(held[field.name]))
+    .filter(
+      (field) =>
+        field.required &&
+        (field.flag === true ? held[field.name] !== true : isBlank(held[field.name])),
+    )
     .map((field) => field.name);
 }
 

@@ -55,6 +55,7 @@ export function collectFieldSpecs(node: ComponentNode): readonly FieldSpec[] {
           name,
           required: Array.isArray(checks) && checks.includes("required"),
           fallback: unwrapBinding(current.props["default"]),
+          flag: current.props["input"] === "flag",
         });
       }
     }

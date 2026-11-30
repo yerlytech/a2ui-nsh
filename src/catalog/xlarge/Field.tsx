@@ -5,14 +5,16 @@
  * (`fieldControl`): text, multiline (`note`), email, password, number
  * (`number`, `decimal`, `money`, `kurus` — typed text with a decimal keypad,
  * never a float), date (`DatePicker`), and select (`choice` from `options`,
- * `record` from the rows under `/<from>`). Unknown inputs draw as text.
+ * `record` from the rows under `/<from>`), a checkbox (`flag`), and a
+ * checkbox per row under `/<from>` (`records`, the chosen `value` keys in
+ * row order). Unknown inputs draw as text.
  *
  * The value lives in the enclosing `Form`'s draft (`FormDraftContext`), not in
  * the surface data model: xlarge's catalog binds no property to it.
  */
 
 import { Text, View, computed, signal, type JSX, type KeyboardType } from "nsh";
-import { DatePicker, Input, Select } from "nsh/base";
+import { Checkbox, DatePicker, Input, Select } from "nsh/base";
 import {
   unwrapBinding,
   unwrapOptionalString,
@@ -79,7 +81,9 @@ export function createXlargeField(
     const error = computed(() => draft.errors()[name()]);
 
     const rowsPath = computed(() =>
-      control() === "select" ? recordRowsPath(fromProp()) : undefined,
+      control() === "select" || control() === "records"
+        ? recordRowsPath(fromProp())
+        : undefined,
     );
     const rows = computed<unknown>(() => {
       const path = rowsPath();
@@ -107,6 +111,30 @@ export function createXlargeField(
       const value = asText(held);
       return choices().find((choice) => choice.value === value)?.title ?? value;
     });
+
+    const selectedRecords = computed<readonly string[]>(() => {
+      const held = current();
+      return Array.isArray(held) ? held.map(asText) : [];
+    });
+
+    /** Keeps the chosen rows in row order, as xlarge's multi-select does. */
+    const toggleRecord = (value: string, chosen: boolean): void => {
+      const held = new Set(selectedRecords());
+      if (chosen) {
+        held.add(value);
+      } else {
+        held.delete(value);
+      }
+      const ordered = choices()
+        .map((choice) => choice.value)
+        .filter((choice) => held.has(choice));
+      for (const kept of held) {
+        if (!ordered.includes(kept)) {
+          ordered.push(kept);
+        }
+      }
+      draft.set(name(), ordered);
+    };
 
     const keyboardType = computed<KeyboardType>(() => {
       if (control() === "number") {
@@ -151,6 +179,55 @@ export function createXlargeField(
           >
             {required() ? `${label()} *` : label()}
           </Text>
+        </If>
+
+        <If when={control() === "flag"}>
+          <Checkbox
+            testID={props.testId}
+            checked={current() === true}
+            accessibilityLabel={accessibleName()}
+            class="group min-h-[44px] flex-row items-center gap-2.5 py-2 focus-visible:outline-2"
+            indicatorClass="h-5 w-5 items-center justify-center rounded border border-input bg-background checked:border-primary checked:bg-primary"
+            indicator={
+              <If when={current() === true}>
+                <Text class="text-xs text-primary-foreground">✓</Text>
+              </If>
+            }
+            onChange={(event) => {
+              draft.set(name(), event.checked);
+            }}
+          />
+        </If>
+
+        <If when={control() === "records"}>
+          <View
+            testID={`${props.testId}:group`}
+            role="group"
+            accessibilityLabel={accessibleName()}
+            class="gap-1"
+          >
+            <Each of={choices()} key={(choice) => choice.value}>
+              {(choice) => (
+                <Checkbox
+                  testID={`${props.testId}:option:${choice().value}`}
+                  checked={selectedRecords().includes(choice().value)}
+                  accessibilityLabel={choice().title}
+                  class="group min-h-[44px] flex-row items-center gap-2.5 py-2 focus-visible:outline-2"
+                  indicatorClass="h-5 w-5 items-center justify-center rounded border border-input bg-background checked:border-primary checked:bg-primary"
+                  indicator={
+                    <If when={selectedRecords().includes(choice().value)}>
+                      <Text class="text-xs text-primary-foreground">✓</Text>
+                    </If>
+                  }
+                  onChange={(event) => {
+                    toggleRecord(choice().value, event.checked);
+                  }}
+                >
+                  <Text class="text-sm text-foreground">{choice().title}</Text>
+                </Checkbox>
+              )}
+            </Each>
+          </View>
         </If>
 
         <If when={control() === "select"}>
@@ -211,7 +288,14 @@ export function createXlargeField(
           />
         </If>
 
-        <If when={control() !== "select" && control() !== "date"}>
+        <If
+          when={
+            control() !== "select" &&
+            control() !== "date" &&
+            control() !== "flag" &&
+            control() !== "records"
+          }
+        >
           <Input
             testID={props.testId}
             value={asText(current())}
