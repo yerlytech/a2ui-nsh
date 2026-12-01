@@ -30,7 +30,8 @@ export type FieldControl =
   | "datetime"
   | "select"
   | "flag"
-  | "records";
+  | "records"
+  | "file";
 
 /**
  * Maps xlarge's `Field.input` onto a control. Anything this renderer does not
@@ -61,6 +62,8 @@ export function fieldControl(input: unknown): FieldControl {
       return "flag";
     case "records":
       return "records";
+    case "file":
+      return "file";
     default:
       return "text";
   }

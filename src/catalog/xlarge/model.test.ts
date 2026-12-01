@@ -155,6 +155,7 @@ describe("xlarge catalog model", () => {
     expect(fieldControl("record")).toBe("select");
     expect(fieldControl("flag")).toBe("flag");
     expect(fieldControl("records")).toBe("records");
+    expect(fieldControl("file")).toBe("file");
     expect(fieldControl("barcode")).toBe("text");
     expect(fieldControl(undefined)).toBe("text");
   });

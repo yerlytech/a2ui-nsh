@@ -67,8 +67,11 @@ export {
   FormDraftContext,
   createFormDraft,
   resolveXlargeOptions,
+  type FileUploadRequest,
   type FormDraft,
   type ResolvedXlargeOptions,
+  type UploadedFile,
+  type UploadFile,
   type XlargeRendererOptions,
 } from "./context";
 export { createXlargeField } from "./Field";

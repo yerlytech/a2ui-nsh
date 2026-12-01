@@ -92,6 +92,7 @@ describe("xlarge renderer option rules", () => {
       expect(resolved.answer).toBeUndefined();
       expect(resolved.preview).toBeUndefined();
       expect(resolved.fileUrl).toBeUndefined();
+      expect(resolved.upload).toBeUndefined();
       expect(resolved.openUrl).toBeUndefined();
       expect(resolved.weekdayLabels).toEqual(DEFAULT_WEEKDAYS);
       expect(resolved.monthLabels).toEqual(DEFAULT_MONTHS);
@@ -156,6 +157,16 @@ describe("xlarge renderer option rules", () => {
     const resolved = resolveXlargeOptions({ fileUrl });
     expect(resolved.fileUrl).toBe(fileUrl);
     expect(resolved.fileUrl?.("abc")).toBe("/api/v1/files/abc");
+  });
+
+  test("a given upload picker is passed through unchanged", async () => {
+    const upload = async () => ({ id: "att-1", name: "contract.pdf" });
+    const resolved = resolveXlargeOptions({ upload });
+    expect(resolved.upload).toBe(upload);
+    await expect(resolved.upload?.({ accept: ".pdf" })).resolves.toEqual({
+      id: "att-1",
+      name: "contract.pdf",
+    });
   });
 
   test("a given openUrl opener is passed through unchanged", () => {

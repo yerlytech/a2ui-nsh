@@ -17,6 +17,10 @@
  *   `fileBase + encodeURIComponent(id)` (the `fileUrl` renderer option);
  * - `openLinks`: optional, a `QrCode`'s "open in app" button posts
  *   `a2ui.openUrl` (the `openUrl` renderer option);
+ * - `upload`: optional, a `Field` with `input: "file"` posts
+ *   `a2ui.upload` with `{ accept, retention }` and waits; `a2ui.uploadAnswer`
+ *   with `{ value: { id, name } }` puts that id in the draft, `{ value: null }`
+ *   cancels, and `{ fails: true }` rejects (the `upload` renderer option);
  * - `againstBeforeLabel`: optional, the words after a `Metric`'s change;
  * - `answer`: optional, the record the last action was answered with (the
  *   `answer` renderer option); `a2ui.answer` replaces it while open;
@@ -109,6 +113,27 @@ function XlargeHarnessApp(): JSX.Element {
     typeof value === "object" && value !== null && !Array.isArray(value)
       ? (value as Record<string, unknown>)
       : null;
+  const pendingUploads: Array<{
+    resolve: (file: { readonly id: string; readonly name: string } | null) => void;
+    reject: (reason: unknown) => void;
+  }> = [];
+  host.on("a2ui.uploadAnswer", (payload) => {
+    const next = pendingUploads.shift();
+    if (next === undefined) {
+      return;
+    }
+    const answer = asRecord(payload);
+    if (answer !== null && answer["fails"] === true) {
+      next.reject(new Error("upload refused by the test host"));
+      return;
+    }
+    const file = answer !== null ? asRecord(answer["value"]) : null;
+    next.resolve(
+      file !== null && typeof file["id"] === "string" && typeof file["name"] === "string"
+        ? { id: file["id"], name: file["name"] }
+        : null,
+    );
+  });
   const answer = signal<Record<string, unknown> | null>(asRecord(params["answer"]));
   host.on("a2ui.answer", (payload) => answer.set(asRecord(payload)));
   const previewBase = params["previewBase"];
@@ -159,6 +184,15 @@ function XlargeHarnessApp(): JSX.Element {
         ? (id) => `${params["fileBase"] as string}${encodeURIComponent(id)}`
         : undefined,
     openUrl: params["openLinks"] === true ? (url) => safePost("a2ui.openUrl", { url }) : undefined,
+    upload:
+      params["upload"] === true
+        ? (request) => {
+            safePost("a2ui.upload", request);
+            return new Promise<{ id: string; name: string } | null>((resolve, reject) => {
+              pendingUploads.push({ resolve, reject });
+            });
+          }
+        : undefined,
     againstBeforeLabel:
       typeof params["againstBeforeLabel"] === "string" ? params["againstBeforeLabel"] : undefined,
     announce: (message) => safePost("a2ui.announce", { message }),

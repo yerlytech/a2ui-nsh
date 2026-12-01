@@ -7,7 +7,9 @@
  * never a float), date (`DatePicker`), and select (`choice` from `options` or
  * `optionsAt`, `record` from the rows under `/<from>`), a checkbox (`flag`),
  * and a checkbox per row under `/<from>` (`records`, the chosen `value` keys in
- * row order). `labelParams` fills the translated label. A text field with
+ * row order), and a file picker (`file`, asked of the host `upload` option
+ * with `accept` and `retention`; without that option it draws the text box
+ * as before). `labelParams` fills the translated label. A text field with
  * `suggest` asks that action after a pause and lists its answer to pick or
  * ignore. `autofill` maps a known word to the Input `autoComplete`, and
  * `one-time-code` also asks for the decimal keypad. Unknown inputs draw as text.
@@ -33,7 +35,7 @@ import {
   readGuard,
   type ResolvedXlargeOptions,
 } from "./context";
-import { sendXlargeAction } from "./ask";
+import { BUTTON_CLASS, BUTTON_TEXT_CLASS, sendXlargeAction } from "./ask";
 import {
   SUGGEST_LIMIT,
   SUGGEST_PAUSE_MS,
@@ -57,6 +59,12 @@ function asText(value: unknown): string {
   return typeof value === "string" ? value : String(value);
 }
 
+/** A property as the string the surface gave, or `undefined` when absent. */
+function asGivenText(value: unknown): string | undefined {
+  const raw = unwrapBinding(value);
+  return typeof raw === "string" ? raw : undefined;
+}
+
 export function createXlargeField(
   options: ResolvedXlargeOptions,
 ): A2uiComponentRenderer {
@@ -67,6 +75,8 @@ export function createXlargeField(
     const fieldProp = props.bridge.prop("field");
     const inputProp = props.bridge.prop("input");
     const autofillProp = props.bridge.prop("autofill");
+    const acceptProp = props.bridge.prop("accept");
+    const retentionProp = props.bridge.prop("retention");
     const labelProp = props.bridge.prop("label");
     const labelParamsProp = props.bridge.prop("labelParams");
     const exampleProp = props.bridge.prop("example");
@@ -132,6 +142,77 @@ export function createXlargeField(
         return next;
       });
     });
+
+    const accept = computed(() => asGivenText(acceptProp()));
+    const retention = computed(() => asGivenText(retentionProp()));
+    const upload = options.upload;
+    const fileInput = computed(() => control() === "file" && upload !== undefined);
+    const sendingFile = signal(false);
+    const pickedFile = signal<{ readonly id: string; readonly name: string } | null>(null);
+    const pickedName = computed(() => {
+      const picked = pickedFile();
+      return picked !== null && draft.values()[name()] === picked.id
+        ? picked.name
+        : undefined;
+    });
+
+    /** Clears one field from the draft before a new pick replaces it. */
+    const clearDraftField = (field: string): void => {
+      draft.values.update((prev) => {
+        if (!(field in prev)) {
+          return prev;
+        }
+        const next = { ...prev };
+        delete next[field];
+        return next;
+      });
+      draft.errors.update((prev) => {
+        if (!(field in prev)) {
+          return prev;
+        }
+        const next = { ...prev };
+        delete next[field];
+        return next;
+      });
+    };
+
+    const pickFile = (): void => {
+      if (upload === undefined || sendingFile()) {
+        return;
+      }
+      const field = name();
+      // The bytes go up now, not at submit; a new pick clears the earlier
+      // attachment id before its own upload answers.
+      clearDraftField(field);
+      pickedFile.set(null);
+      sendingFile.set(true);
+      const request: { accept?: string; retention?: string } = {};
+      const accepted = accept();
+      const kept = retention();
+      if (accepted !== undefined) {
+        request.accept = accepted;
+      }
+      if (kept !== undefined) {
+        request.retention = kept;
+      }
+      void (async () => {
+        try {
+          const answer = await upload(request);
+          if (answer === null) {
+            return;
+          }
+          draft.set(field, answer.id);
+          pickedFile.set({ id: answer.id, name: answer.name });
+        } catch {
+          draft.errors.update((prev) => ({
+            ...prev,
+            [field]: options.translate("file.failed"),
+          }));
+        } finally {
+          sendingFile.set(false);
+        }
+      })();
+    };
 
     const rowsPath = computed(() =>
       control() === "select" || control() === "records"
@@ -400,8 +481,36 @@ export function createXlargeField(
           />
         </If>
 
+        <If when={fileInput()}>
+          <View class="gap-1">
+            <Button
+              testID={`${props.testId}:pick`}
+              accessibilityLabel={accessibleName()}
+              disabled={sendingFile()}
+              class={BUTTON_CLASS.secondary}
+              onPress={pickFile}
+            >
+              <Text class={BUTTON_TEXT_CLASS.secondary}>{accessibleName()}</Text>
+            </Button>
+            <If when={sendingFile()}>
+              <Text
+                testID={`${props.testId}:sending`}
+                class="text-xs text-muted-foreground"
+              >
+                {options.translate("file.on_its_way")}
+              </Text>
+            </If>
+            <If when={!sendingFile() && pickedName() !== undefined}>
+              <Text testID={`${props.testId}:name`} class="text-xs text-muted-foreground">
+                {pickedName() ?? ""}
+              </Text>
+            </If>
+          </View>
+        </If>
+
         <If
           when={
+            !fileInput() &&
             control() !== "select" &&
             control() !== "date" &&
             control() !== "flag" &&

@@ -1,0 +1,33 @@
+{
+  "source": "synthetic, no real xlarge screen yet; a Field with input: \"file\", as the xlarge web client draws it",
+  "messages": [
+    {
+      "version": "1.0",
+      "createSurface": { "surfaceId": "synthetic.file", "catalogId": "tech.yerly.xlarge/v1" }
+    },
+    {
+      "version": "1.0",
+      "updateComponents": {
+        "surfaceId": "synthetic.file",
+        "components": [
+          {
+            "id": "root",
+            "component": "Form",
+            "submit": "crm.upload_contract",
+            "submitLabel": "action.save",
+            "children": ["contract"]
+          },
+          {
+            "id": "contract",
+            "component": "Field",
+            "field": "contract",
+            "input": "file",
+            "label": "crm.field.contract",
+            "accept": ".pdf,image/*",
+            "retention": "90d"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -96,6 +96,7 @@ describe("xlarge renderer options", () => {
     expect(resolved.answer).toBeUndefined();
     expect(resolved.preview).toBeUndefined();
     expect(resolved.fileUrl).toBeUndefined();
+    expect(resolved.upload).toBeUndefined();
     expect(resolved.openUrl).toBeUndefined();
     expect(typeof resolved.terminal).toBe("boolean");
   });

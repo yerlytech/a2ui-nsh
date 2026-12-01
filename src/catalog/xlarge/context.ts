@@ -57,6 +57,33 @@ export function createFormDraft(): FormDraft {
 /** The draft of the nearest enclosing `Form`, if any. */
 export const FormDraftContext = context<FormDraft | undefined>(undefined);
 
+/** What a `Field` with `input: "file"` asks its host to pick and send. */
+export interface FileUploadRequest {
+  /** The field's `accept` as the surface gave it; absent when it did not. */
+  readonly accept?: string;
+  /** The field's `retention` as the surface gave it; absent when it did not. */
+  readonly retention?: string;
+}
+
+/** The attachment a host `upload` option answered. */
+export interface UploadedFile {
+  /** The attachment id put in the draft. */
+  readonly id: string;
+  /** The file name shown muted beside the field. */
+  readonly name: string;
+}
+
+/**
+ * Picks and sends one file for a `Field` with `input: "file"`, as the xlarge
+ * web client does: the bytes go up when the file is chosen, not at submit.
+ * Answers `{ id, name }` to put the id in the draft and show the name, or
+ * `null` when the person cancelled (the draft stays empty, nothing shows).
+ * A rejection becomes that field's error (`file.failed`).
+ */
+export type UploadFile = (
+  request: FileUploadRequest,
+) => Promise<UploadedFile | null>;
+
 /** Options every xlarge renderer reads. */
 export interface XlargeRendererOptions {
   /** Turns xlarge's i18n codes into words. Default: shows the code. */
@@ -157,6 +184,17 @@ export interface XlargeRendererOptions {
    */
   readonly fileUrl?: (id: string) => string | undefined;
   /**
+   * Picks and sends the file a `Field` with `input: "file"` asks for. Asked
+   * with the field's `accept` and `retention` as the surface gave them (an
+   * absent one is not invented), it answers the attachment `{ id, name }`
+   * or `null` when the person cancelled. The host owns the picker (Native
+   * Shell's own) and the sending, so the catalog imports none. A
+   * rejection shows `file.failed` beside the field. Default: none, so a
+   * `file` field draws the text box as before. Sits beside `fileUrl`, the
+   * seam that reads an attachment back.
+   */
+  readonly upload?: UploadFile;
+  /**
    * Opens an `otpauth:` link in the app that holds it (a `QrCode`'s "open in
    * app" button). Default: none, so no button is offered.
    */
@@ -216,6 +254,7 @@ export interface ResolvedXlargeOptions {
   readonly weekdayLabels: readonly string[];
   readonly monthLabels: readonly string[];
   readonly fileUrl: ((id: string) => string | undefined) | undefined;
+  readonly upload: UploadFile | undefined;
   readonly openUrl: ((url: string) => void) | undefined;
   readonly againstBeforeLabel: string;
   readonly qrLabel: string;
@@ -278,6 +317,7 @@ export function resolveXlargeOptions(
     weekdayLabels: options.weekdayLabels?.length === 7 ? options.weekdayLabels : WEEKDAYS,
     monthLabels: options.monthLabels?.length === 12 ? options.monthLabels : MONTHS,
     fileUrl: options.fileUrl,
+    upload: options.upload,
     openUrl: options.openUrl,
     againstBeforeLabel: options.againstBeforeLabel ?? "vs before",
     qrLabel: options.qrLabel ?? "QR code",

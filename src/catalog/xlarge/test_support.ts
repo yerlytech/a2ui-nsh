@@ -38,6 +38,8 @@ export function harnessOptions(
         "a2ui.openUrl": null,
         "a2ui.announce": null,
         "a2ui.preview": null,
+        "a2ui.upload": null,
+        "a2ui.uploadAnswer": null,
       },
     },
   };
