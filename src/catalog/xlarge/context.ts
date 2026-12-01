@@ -123,6 +123,11 @@ export interface XlargeRendererOptions {
    */
   readonly answer?: () => Readonly<Record<string, unknown>> | null | undefined;
   /**
+   * Makes the `idempotencyKey` a `once` form adds to its submit context. The
+   * form reuses one key until the host accepts a send. Default: a random key.
+   */
+  readonly newIdempotencyKey?: () => string;
+  /**
    * Draws a `Preview`: asked with its `action` (xlarge's
    * `export:<screen>?shape=...`, never sent as an event) and the named draft
    * values (`{ draft, about }`), it answers the URL or data URI of the drawn
@@ -204,6 +209,7 @@ export interface ResolvedXlargeOptions {
   readonly movedText: string;
   readonly announce: (message: string) => void;
   readonly answer: (() => Readonly<Record<string, unknown>> | null | undefined) | undefined;
+  readonly newIdempotencyKey: () => string;
   readonly preview: ((action: string, body: PreviewBody) => Promise<string | undefined>) | undefined;
   readonly previewPauseMs: number;
   readonly terminal: boolean;
@@ -214,6 +220,14 @@ export interface ResolvedXlargeOptions {
   readonly againstBeforeLabel: string;
   readonly qrLabel: string;
   readonly openInAppLabel: string;
+}
+
+let keySequence = 0;
+
+/** A random key for a `once` form when the host injects no `newIdempotencyKey`. */
+function randomIdempotencyKey(): string {
+  keySequence += 1;
+  return `once-${Date.now().toString(36)}-${keySequence.toString(36)}-${Math.random().toString(36).slice(2)}`;
 }
 
 const GLOBAL_TIMERS: TimerSeam = {
@@ -252,6 +266,7 @@ export function resolveXlargeOptions(
     movedText: options.movedText ?? "{name} moved to {at} of {count}",
     announce: options.announce ?? announce,
     answer: options.answer,
+    newIdempotencyKey: options.newIdempotencyKey ?? randomIdempotencyKey,
     preview: options.preview,
     previewPauseMs:
       options.previewPauseMs !== undefined &&

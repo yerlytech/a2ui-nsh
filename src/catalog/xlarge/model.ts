@@ -689,6 +689,39 @@ export function actionContext(
 }
 
 /**
+ * The idempotency key a `once` form sends: its current key when it has one,
+ * otherwise a new one from `makeKey`. The key made for a refused or failed
+ * send is kept, so the next try carries the same key; the renderer clears it
+ * only after the host accepts a send (the same signal `after` follows).
+ * Anything but the literal `true` sends no key, as before.
+ */
+export function onceKey(
+  once: unknown,
+  current: string | undefined,
+  makeKey: () => string,
+): string | undefined {
+  if (once !== true) {
+    return undefined;
+  }
+  return current ?? makeKey();
+}
+
+/**
+ * A submit context with the `once` key beside `version` when there is one.
+ * Without a key the context is returned untouched, so a form that is not
+ * `once: true` sends exactly what it sent before.
+ */
+export function onceContext(
+  context: Readonly<Record<string, unknown>>,
+  key: string | undefined,
+): Record<string, unknown> {
+  if (key === undefined) {
+    return context as Record<string, unknown>;
+  }
+  return { ...context, idempotencyKey: key };
+}
+
+/**
  * The literal a `context` object stands for, or `{}` for anything else. On the
  * wire a literal key starting with `@` arrives escaped as `@@` (A2UI's
  * reserved-key rule) and the component prop holds it as it came, so one level

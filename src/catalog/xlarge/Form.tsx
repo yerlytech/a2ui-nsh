@@ -12,6 +12,10 @@
  * With `confirm`, a valid submit asks first and only yes sends. A successful
  * send follows `after` with an empty context, as xlarge's `Button` does.
  *
+ * With `once: true`, the submit context carries an `idempotencyKey` made by the
+ * host (`newIdempotencyKey`, default a random key) and reused until a send is
+ * accepted.
+ *
  * Both go out as A2UI 1.0 `action` events (`name`, `context`) sourced from the
  * form, through the same dispatcher a Basic Catalog `Button` uses. A `dialog`
  * form is closed behind a button named by its `title` until pressed, and
@@ -49,6 +53,8 @@ import {
   guardShown,
   heldValues,
   missingRequired,
+  onceContext,
+  onceKey,
   type FieldSpec,
 } from "./model";
 
@@ -130,6 +136,9 @@ export function createXlargeForm(
     const asking = signal(false);
     const sending = signal(false);
 
+    // The key repeated submits of a `once` form share until the host accepts one.
+    let idempotencyKey: string | undefined;
+
     const validate = (): boolean => {
       const fields = collectFieldSpecs(props.node);
       const missing = missingRequired(fields, draft.values());
@@ -182,6 +191,20 @@ export function createXlargeForm(
         payload = { name: submit, context: { ...given, ...held, ...version } };
       }
 
+      if (payload === undefined) {
+        return;
+      }
+
+      if (filters === undefined) {
+        const once =
+          props.store.surface.components.get(props.node.componentId)?.properties["once"] === true;
+        const key = onceKey(once, idempotencyKey, options.newIdempotencyKey);
+        if (key !== undefined) {
+          idempotencyKey = key;
+          payload = { name: payload.name, context: onceContext(payload.context, key) };
+        }
+      }
+
       sending.set(true);
       try {
         await sendXlargeActionWithAfter(
@@ -190,6 +213,7 @@ export function createXlargeForm(
           payload.context,
           () => unwrapOptionalString(afterProp()),
           () => {
+            idempotencyKey = undefined;
             if (filters === undefined) {
               draft.reset();
               open.set(false);
