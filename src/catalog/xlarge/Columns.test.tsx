@@ -1,4 +1,5 @@
 import { describe, expect, open, test } from "nsh/test";
+import { xlargeColumnStyle } from "./Columns";
 import {
   HARNESS,
   harnessOptions,
@@ -53,5 +54,35 @@ describe("xlarge catalog Columns", () => {
     );
     expect(reportedErrors(app)).toEqual([]);
     expect(app.texts()).toEqual(["A", "B", "C"]);
+  });
+
+  test("gives only a sticky child the sticky style in the wide layout", () => {
+    expect(xlargeColumnStyle(true, 2, true)).toEqual({
+      flexGrow: 2,
+      flexShrink: 1,
+      flexBasis: 0,
+      position: "sticky",
+      top: 80,
+    });
+    expect(xlargeColumnStyle(false, 1, true)).toEqual({
+      flexGrow: 1,
+      flexShrink: 1,
+      flexBasis: 0,
+    });
+  });
+
+  test("does not make any child sticky in the compact layout", () => {
+    expect(xlargeColumnStyle(true, 2, false)).toEqual({ width: "100%" });
+    expect(xlargeColumnStyle(false, 1, false)).toEqual({ width: "100%" });
+  });
+
+  test("treats a string sticky value or an absent value as not sticky", () => {
+    const ordinary = {
+      flexGrow: 1,
+      flexShrink: 1,
+      flexBasis: 0,
+    };
+    expect(xlargeColumnStyle("true", 1, true)).toEqual(ordinary);
+    expect(xlargeColumnStyle(undefined, 1, true)).toEqual(ordinary);
   });
 });

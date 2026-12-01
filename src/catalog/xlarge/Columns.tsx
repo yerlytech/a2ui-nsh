@@ -6,14 +6,28 @@
  * is narrow (`compact`: a phone, a narrow window, a small terminal). `widths`
  * gives each column its share of the row (`[2, 1]`, `["2fr", "1fr"]`); without
  * it the columns share evenly. Stacked, every column takes the full width.
+ * In the wide layout only, a child whose literal `sticky` property is `true`
+ * stays 80pt from the top of its scrolling parent.
  */
 
-import { View, computed, horizontalSizeClass, type JSX } from "nsh";
+import { View, computed, horizontalSizeClass, type JSX, type ViewStyle } from "nsh";
 import type { A2uiComponentProps } from "../../renderer/A2uiSurface";
 import type { A2uiComponentRenderer } from "../../renderer/registry";
 import { extractChildNodes } from "../basic/layout_helpers";
 import type { ResolvedXlargeOptions } from "./context";
 import { columnWeights } from "./model";
+
+export function xlargeColumnStyle(sticky: unknown, weight: number, wide: boolean): ViewStyle {
+  if (!wide) {
+    return { width: "100%" };
+  }
+  return {
+    flexGrow: weight,
+    flexShrink: 1,
+    flexBasis: 0,
+    ...(sticky === true ? { position: "sticky", top: 80 } : {}),
+  };
+}
 
 export function createXlargeColumns(
   _options: ResolvedXlargeOptions,
@@ -41,7 +55,7 @@ export function createXlargeColumns(
               <View
                 testID={`${props.testId}:column:${column().node.id}`}
                 class="min-w-0 gap-4"
-                style={wide() ? { flexGrow: column().weight, flexShrink: 1, flexBasis: 0 } : { width: "100%" }}
+                style={xlargeColumnStyle(column().node.props["sticky"], column().weight, wide())}
               >
                 {props.renderNode(column().node)}
               </View>

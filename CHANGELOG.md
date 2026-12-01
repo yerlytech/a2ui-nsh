@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- xlarge `Columns` keeps a child with literal `sticky: true` 80pt from the top while the columns are side by side; compact stacked columns continue to scroll normally.
 - xlarge `Table` draws grouped rows as an accessible card board with translated labels and counts, a rows/board toggle, card opening, and keyboard-reachable moves that send `move` before refreshing the current screen.
 - xlarge `Card` translates non-empty headings with `headingPrefix` and draws the bound `state` as a visible, accessibly named badge translated with `enumPrefix` and coloured by `tones` through Chart's tone mapping.
 - xlarge `Field` reads `labelParams`, data-bound `optionsAt` (winning over inline `options`), and debounced `suggest` asks with keyboard-reachable answers that fill the draft only when picked.
