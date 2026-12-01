@@ -21,6 +21,10 @@
  *   `a2ui.upload` with `{ accept, retention }` and waits; `a2ui.uploadAnswer`
  *   with `{ value: { id, name } }` puts that id in the draft, `{ value: null }`
  *   cancels, and `{ fails: true }` rejects (the `upload` renderer option);
+ * - `scan`: optional, a `Field` with `scan: true` posts `a2ui.scan` and
+ *   waits; `a2ui.scanAnswer` with `{ value: "code" }` fills the draft,
+ *   `{ value: null }` cancels, and `{ fails: true }` rejects (the `scan`
+ *   renderer option);
  * - `againstBeforeLabel`: optional, the words after a `Metric`'s change;
  * - `answer`: optional, the record the last action was answered with (the
  *   `answer` renderer option); `a2ui.answer` replaces it while open;
@@ -134,6 +138,23 @@ function XlargeHarnessApp(): JSX.Element {
         : null,
     );
   });
+  const pendingScans: Array<{
+    resolve: (code: string | null) => void;
+    reject: (reason: unknown) => void;
+  }> = [];
+  host.on("a2ui.scanAnswer", (payload) => {
+    const next = pendingScans.shift();
+    if (next === undefined) {
+      return;
+    }
+    const settled = asRecord(payload);
+    if (settled !== null && settled["fails"] === true) {
+      next.reject(new Error("scan refused by the test host"));
+      return;
+    }
+    const value = settled !== null ? settled["value"] : null;
+    next.resolve(typeof value === "string" ? value : null);
+  });
   const answer = signal<Record<string, unknown> | null>(asRecord(params["answer"]));
   host.on("a2ui.answer", (payload) => answer.set(asRecord(payload)));
   const previewBase = params["previewBase"];
@@ -190,6 +211,16 @@ function XlargeHarnessApp(): JSX.Element {
             safePost("a2ui.upload", request);
             return new Promise<{ id: string; name: string } | null>((resolve, reject) => {
               pendingUploads.push({ resolve, reject });
+            });
+          }
+        : undefined,
+    scan:
+      params["scan"] === true
+        ? (request) => {
+            safePost("a2ui.scan", {});
+            request.signal.addEventListener("abort", () => safePost("a2ui.scanAborted", {}));
+            return new Promise<string | null>((resolve, reject) => {
+              pendingScans.push({ resolve, reject });
             });
           }
         : undefined,

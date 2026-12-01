@@ -87,6 +87,20 @@ export type UploadFile = (
   request: FileUploadRequest,
 ) => Promise<UploadedFile | null>;
 
+/** What a `Field` with the literal `scan: true` asks its host for. */
+export interface ScanRequest {
+  /** Aborted when the person cancels the scan or the field unmounts. */
+  readonly signal: AbortSignal;
+}
+
+/**
+ * Scans one code for a `Field` with `scan: true`, as the xlarge web client
+ * does with its camera: the host owns the camera and the decoding, so the
+ * catalog imports none. Answers the scanned text, or `null` when the person
+ * cancelled. A rejection means no camera was available (`shell.text.no_camera`).
+ */
+export type ScanCode = (request: ScanRequest) => Promise<string | null>;
+
 /** Options every xlarge renderer reads. */
 export interface XlargeRendererOptions {
   /** Turns xlarge's i18n codes into words. Default: shows the code. */
@@ -205,6 +219,16 @@ export interface XlargeRendererOptions {
    */
   readonly upload?: UploadFile;
   /**
+   * Scans one code for a `Field` with the literal `scan: true`, as the
+   * xlarge web client does with its camera. The host owns the camera and
+   * the decoding, so the catalog imports none: it is asked with a signal
+   * that a Cancel or unmount aborts, and answers the scanned text or
+   * `null` when the person cancelled. A rejection shows
+   * `shell.text.no_camera` beside the field. Default: none, so a `scan`
+   * field draws as before (no camera).
+   */
+  readonly scan?: ScanCode;
+  /**
    * Opens a link the host can resolve: an `otpauth:` link in the app that
    * holds it (a `QrCode` "open in app" button), or a linked phrase in a flag
    * `Field` label. A path that starts with `/` is passed exactly as the
@@ -270,6 +294,7 @@ export interface ResolvedXlargeOptions {
   readonly fileUrl: ((id: string) => string | undefined) | undefined;
   readonly serverOrigin: string | undefined;
   readonly upload: UploadFile | undefined;
+  readonly scan: ScanCode | undefined;
   readonly openUrl: ((url: string) => void) | undefined;
   readonly againstBeforeLabel: string;
   readonly qrLabel: string;
@@ -334,6 +359,7 @@ export function resolveXlargeOptions(
     fileUrl: options.fileUrl,
     serverOrigin: options.serverOrigin,
     upload: options.upload,
+    scan: options.scan,
     openUrl: options.openUrl,
     againstBeforeLabel: options.againstBeforeLabel ?? "vs before",
     qrLabel: options.qrLabel ?? "QR code",

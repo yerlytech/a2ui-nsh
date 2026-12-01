@@ -9,9 +9,12 @@
  * and a checkbox per row under `/<from>` (`records`, the chosen `value` keys in
  * row order), and a file picker (`file`, asked of the host `upload` option
  * with `accept` and `retention`; without that option it draws the text box
- * as before). `labelParams` fills the translated label. A text field with
- * `suggest` asks that action after a pause and lists its answer to pick or
- * ignore. A `record`/`records` picker over more than 8 rows, or over a list
+ * as before). `scan` (literally `true`, with the host `scan` option) draws
+ * a scan button below the box (`FieldScan`): a non-empty answer fills the
+ * draft as typing would, and a scan never submits. `labelParams` fills the
+ * translated label. A text field with `suggest` asks that action after a
+ * pause and lists its answer to pick or ignore. A `record`/`records` picker
+ * over more than 8 rows, or over a list
  * with a `/_more/<from>` mark, shows a named search box that asks the list's
  * own action (named by `from`) with `searchInput` and the trimmed `query`
  * after a 300 ms pause, and a named More button while the mark is set that
@@ -49,6 +52,8 @@ import {
   splitLinkedSentence,
 } from "./field_links";
 import { draftAsk, draftOutcome } from "./field_draft";
+import { FieldScan } from "./FieldScan";
+import { fieldScans } from "./field_scan";
 import {
   SUGGEST_LIMIT,
   SUGGEST_PAUSE_MS,
@@ -101,6 +106,7 @@ export function createXlargeField(
     const autofillProp = props.bridge.prop("autofill");
     const acceptProp = props.bridge.prop("accept");
     const retentionProp = props.bridge.prop("retention");
+    const scanProp = props.bridge.prop("scan");
     const labelProp = props.bridge.prop("label");
     const labelParamsProp = props.bridge.prop("labelParams");
     const linksProp = props.bridge.prop("links");
@@ -188,6 +194,9 @@ export function createXlargeField(
     const retention = computed(() => asGivenText(retentionProp()));
     const upload = options.upload;
     const fileInput = computed(() => control() === "file" && upload !== undefined);
+    const scans = computed(() =>
+      fieldScans(unwrapBinding(scanProp()), options.scan !== undefined),
+    );
     const sendingFile = signal(false);
     const pickedFile = signal<{ readonly id: string; readonly name: string } | null>(null);
     const pickedName = computed(() => {
@@ -945,6 +954,15 @@ export function createXlargeField(
               </View>
             </If>
           </View>
+        </If>
+
+        <If when={scans()}>
+          <FieldScan
+            testId={`${props.testId}:scan`}
+            scan={options.scan}
+            translate={options.translate}
+            onFill={(code) => draft.set(name(), code)}
+          />
         </If>
 
         <If when={error() !== undefined}>

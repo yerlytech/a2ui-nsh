@@ -1,0 +1,33 @@
+{
+  "source": "synthetic, in the shape of xlarge's stock receive screen; a Field with scan: true as the xlarge web client draws its barcode box",
+  "messages": [
+    {
+      "version": "1.0",
+      "createSurface": { "surfaceId": "synthetic.scan", "catalogId": "tech.yerly.xlarge/v1" }
+    },
+    {
+      "version": "1.0",
+      "updateComponents": {
+        "surfaceId": "synthetic.scan",
+        "components": [
+          {
+            "id": "root",
+            "component": "Form",
+            "submit": "stock.receive",
+            "submitLabel": "action.save",
+            "children": ["barcode"]
+          },
+          {
+            "id": "barcode",
+            "component": "Field",
+            "field": "barcode",
+            "input": "text",
+            "label": "stock.field.barcode",
+            "scan": true,
+            "checks": ["required"]
+          }
+        ]
+      }
+    }
+  ]
+}
