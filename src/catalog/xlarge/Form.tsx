@@ -21,14 +21,20 @@
  * form is closed behind a button named by its `title` until pressed, and
  * closes again after a send.
  *
+ * With `matrix` (xlarge spec 187), a non-empty `matrixField` draft value
+ * (default `product`) asks that action after `SUGGEST_PAUSE_MS`, as a `Field`
+ * with `suggest` does; the answer rows and columns draw a quantity grid, and a
+ * submit adds its non-empty cells as `cells`. A product change clears the grid
+ * and its quantities. A refusal says `matrix.failed`.
+ *
  * The submitted context also carries `version` when the form declares one: a
  * data binding is read at submit time, a literal goes as it is, and an absent
  * or null one adds nothing (`actionContext`). The whole form, dialog opener
  * included, follows `when` and `unless` as `guardShown` says.
  */
 
-import { Text, View, computed, signal, type JSX } from "nsh";
-import { Button } from "nsh/base";
+import { Text, View, cleanup, computed, effect, signal, type JSX } from "nsh";
+import { Button, Input } from "nsh/base";
 import {
   isComponentNode,
   type ComponentNode,
@@ -40,14 +46,16 @@ import {
 } from "../../renderer/A2uiSurface";
 import type { A2uiComponentRenderer } from "../../renderer/registry";
 import { extractChildNodes } from "../basic/layout_helpers";
-import { AskPanel, sendXlargeActionWithAfter } from "./ask";
+import { AskPanel, sendXlargeAction, sendXlargeActionWithAfter } from "./ask";
 import {
   FormDraftContext,
   createFormDraft,
   readGuard,
   type ResolvedXlargeOptions,
 } from "./context";
+import { matrixCells, matrixGrid, type MatrixGrid, type MatrixQuantities } from "./matrix";
 import {
+  SUGGEST_PAUSE_MS,
   actionContext,
   askStep,
   guardShown,
@@ -97,6 +105,14 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** A draft value as text; `undefined` and `null` are empty. */
+function draftText(value: unknown): string {
+  if (value === null || value === undefined) {
+    return "";
+  }
+  return typeof value === "string" ? value : String(value);
+}
+
 const PRIMARY_BUTTON =
   "min-h-[44px] flex-row items-center justify-center rounded-(--radius) bg-primary px-4 py-2 hover:opacity-90 active:opacity-80 disabled:opacity-50 focus-visible:outline-2";
 const SECONDARY_BUTTON =
@@ -120,6 +136,8 @@ export function createXlargeForm(
     const rowProp = props.bridge.prop("row");
     const whenProp = props.bridge.prop("when");
     const unlessProp = props.bridge.prop("unless");
+    const matrixProp = props.bridge.prop("matrix");
+    const matrixFieldProp = props.bridge.prop("matrixField");
 
     const children = computed(() => extractChildNodes(childrenProp()));
     const shown = computed(() => guardShown(readGuard(whenProp()), readGuard(unlessProp())));
@@ -135,6 +153,73 @@ export function createXlargeForm(
     const showBody = computed(() => !isDialog() || open());
     const asking = signal(false);
     const sending = signal(false);
+
+    // xlarge spec 187: a non-empty product draft asks the matrix action after
+    // the same pause a Field suggest uses; its answer draws the quantities.
+    const matrixAction = computed(() => unwrapOptionalString(matrixProp()));
+    const matrixField = computed(
+      () => unwrapOptionalString(matrixFieldProp()) ?? "product",
+    );
+    const product = computed(() => draftText(draft.values()[matrixField()]));
+    const rawAnswer = computed(() => options.answer?.());
+    const grid = signal<MatrixGrid | undefined>(undefined);
+    const quantities = signal<MatrixQuantities>({});
+    const matrixFailed = signal(false);
+    let matrixTimer: unknown;
+    let matrixWaiting:
+      | { readonly before: Readonly<Record<string, unknown>> | null | undefined }
+      | undefined;
+
+    const cancelMatrixWait = (): void => {
+      if (matrixTimer !== undefined) {
+        options.timers.clearTimeout(matrixTimer);
+        matrixTimer = undefined;
+      }
+      matrixWaiting = undefined;
+    };
+
+    effect(() => {
+      const action = matrixAction();
+      const value = product();
+      cancelMatrixWait();
+      grid.set(undefined);
+      quantities.set({});
+      matrixFailed.set(false);
+      if (action === undefined || value.trim() === "") {
+        return;
+      }
+      matrixTimer = options.timers.setTimeout(() => {
+        matrixTimer = undefined;
+        const requested = { before: rawAnswer() };
+        matrixWaiting = requested;
+        void (async () => {
+          const sent = await sendXlargeAction(props, action, { product: value });
+          if (!sent && matrixWaiting === requested) {
+            matrixWaiting = undefined;
+            matrixFailed.set(true);
+          }
+        })();
+      }, SUGGEST_PAUSE_MS);
+    });
+
+    effect(() => {
+      const answer = rawAnswer();
+      const requested = matrixWaiting;
+      if (requested === undefined || answer == null || answer === requested.before) {
+        return;
+      }
+      matrixWaiting = undefined;
+      grid.set(matrixGrid(answer));
+      quantities.set({});
+    });
+    cleanup(cancelMatrixWait);
+
+    const setQuantity = (rowId: string, columnId: string, value: string): void => {
+      quantities.update((prev) => ({
+        ...prev,
+        [rowId]: { ...(prev[rowId] ?? {}), [columnId]: value },
+      }));
+    };
 
     // The key repeated submits of a `once` form share until the host accepts one.
     let idempotencyKey: string | undefined;
@@ -167,6 +252,8 @@ export function createXlargeForm(
         read,
         props.store.surface.components.get(props.node.componentId)?.properties["version"],
       );
+      const cells =
+        matrixAction() === undefined ? undefined : matrixCells(grid(), quantities());
 
       let payload: {
         readonly name: string;
@@ -181,14 +268,20 @@ export function createXlargeForm(
           return;
         }
         const base = isObject(tableProps["searchInput"]) ? tableProps["searchInput"] : {};
-        payload = { name: searchAction, context: { ...base, ...held, ...version } };
+        payload = {
+          name: searchAction,
+          context: { ...base, ...held, ...version, ...(cells !== undefined ? { cells } : {}) },
+        };
       } else {
         const submit = unwrapOptionalString(submitProp());
         if (submit === undefined) {
           return;
         }
         const given = isObject(contextProp()) ? (contextProp() as Record<string, unknown>) : {};
-        payload = { name: submit, context: { ...given, ...held, ...version } };
+        payload = {
+          name: submit,
+          context: { ...given, ...held, ...version, ...(cells !== undefined ? { cells } : {}) },
+        };
       }
 
       if (payload === undefined) {
@@ -274,6 +367,56 @@ export function createXlargeForm(
                   </Each>
                 </View>
               </FormDraftContext.Provider>
+              <If when={grid() !== undefined}>
+                <View
+                  testID={`${props.testId}:matrix`}
+                  role="group"
+                  accessibilityLabel={grid()?.rows.name}
+                  class="gap-1"
+                >
+                  <View testID={`${props.testId}:matrix:header`} class="flex-row gap-2">
+                    <Text class="flex-1 text-sm font-medium text-foreground">
+                      {grid()?.rows.name ?? ""}
+                    </Text>
+                    <Each of={grid()?.columns.values ?? []} key={(column) => column.id}>
+                      {(column) => (
+                        <Text class="flex-1 text-sm font-medium text-foreground">
+                          {column().label}
+                        </Text>
+                      )}
+                    </Each>
+                  </View>
+                  <Each of={grid()?.rows.values ?? []} key={(row) => row.id}>
+                    {(row) => (
+                      <View
+                        testID={`${props.testId}:matrix:row:${row().id}`}
+                        class="flex-row items-center gap-2"
+                      >
+                        <Text class="flex-1 text-sm text-muted-foreground">{row().label}</Text>
+                        <Each of={grid()?.columns.values ?? []} key={(column) => column.id}>
+                          {(column) => (
+                            <Input
+                              testID={`${props.testId}:matrix:cell:${row().id}:${column().id}`}
+                              value={String(quantities()[row().id]?.[column().id] ?? "")}
+                              keyboardType="decimal-pad"
+                              accessibilityLabel={`${row().label} ${column().label}`}
+                              class="min-h-[44px] flex-1 rounded-(--radius) border border-input bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus-visible:outline-2"
+                              onChange={(event) =>
+                                setQuantity(row().id, column().id, event.value)
+                              }
+                            />
+                          )}
+                        </Each>
+                      </View>
+                    )}
+                  </Each>
+                </View>
+              </If>
+              <If when={matrixFailed()}>
+                <Text testID={`${props.testId}:matrix:failed`} class="text-sm text-destructive">
+                  {options.translate("matrix.failed")}
+                </Text>
+              </If>
               <View class="flex-row gap-2">
                 <Button
                   testID={`${props.testId}:submit`}
