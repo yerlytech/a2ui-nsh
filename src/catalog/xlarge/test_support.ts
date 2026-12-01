@@ -32,6 +32,7 @@ export function harnessOptions(
       params: { catalog: XLARGE_CATALOG, messages, translations, strictMode: true, ...extra },
       handlers: {
         "a2ui.action": null,
+        "a2ui.refusedAction": null,
         "a2ui.error": null,
         "a2ui.exception": null,
         "a2ui.openUrl": null,
@@ -55,6 +56,17 @@ export function sentActions(app: {
   return app.host
     .posts()
     .filter((post) => post.name === "a2ui.action")
+    .map((post) => (post.data as { action: SentAction }).action)
+    .map(({ name, sourceComponentId, context }) => ({ name, sourceComponentId, context }));
+}
+
+/** The action events the host refused, oldest first. */
+export function refusedActions(app: {
+  host: { posts(): { name: string; data?: unknown }[] };
+}): SentAction[] {
+  return app.host
+    .posts()
+    .filter((post) => post.name === "a2ui.refusedAction")
     .map((post) => (post.data as { action: SentAction }).action)
     .map(({ name, sourceComponentId, context }) => ({ name, sourceComponentId, context }));
 }

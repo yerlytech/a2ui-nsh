@@ -2,6 +2,7 @@ import { describe, expect, open, test } from "nsh/test";
 import {
   HARNESS,
   harnessOptions,
+  refusedActions,
   reportedErrors,
   sentActions,
   surfaceMessages,
@@ -471,6 +472,137 @@ describe("xlarge catalog Form", () => {
     expect(sentActions(app)).toEqual([
       { name: "save", sourceComponentId: "root", context: { title: "Fleet", version: 5 } },
       { name: "screen:done", sourceComponentId: "root", context: {} },
+    ]);
+  });
+});
+
+describe("xlarge catalog Form once", () => {
+  test("once true adds one idempotency key to the submit context", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages("s_form_once", [
+          { id: "root", component: "Form", submit: "save", submitLabel: "Save", once: true, children: ["title"] },
+          { id: "title", component: "Field", field: "title", input: "text", label: "f.title" },
+        ]),
+        WORDS,
+        { idempotencyKeys: ["key-1", "key-2"] },
+      ),
+    );
+    await app.type("id:s_form_once:title", "Fleet");
+    await app.press("id:s_form_once:root:submit");
+    expect(sentActions(app)).toEqual([
+      { name: "save", sourceComponentId: "root", context: { title: "Fleet", idempotencyKey: "key-1" } },
+    ]);
+  });
+
+  test("two submits after a refusal carry the same key", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages("s_form_once_refused", [
+          { id: "root", component: "Form", submit: "save", submitLabel: "Save", once: true },
+        ]),
+        WORDS,
+        { idempotencyKeys: ["key-1", "key-2"], refuseActions: true },
+      ),
+    );
+    await app.press("id:s_form_once_refused:root:submit");
+    await app.press("id:s_form_once_refused:root:submit");
+    expect(sentActions(app)).toEqual([]);
+    expect(refusedActions(app).map((action) => action.context["idempotencyKey"])).toEqual([
+      "key-1",
+      "key-1",
+    ]);
+  });
+
+  test("a submit after an accepted send carries a new key", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages("s_form_once_accepted", [
+          { id: "root", component: "Form", submit: "save", submitLabel: "Save", once: true },
+        ]),
+        WORDS,
+        { idempotencyKeys: ["key-1", "key-2"] },
+      ),
+    );
+    await app.press("id:s_form_once_accepted:root:submit");
+    await app.press("id:s_form_once_accepted:root:submit");
+    expect(sentActions(app)).toEqual([
+      { name: "save", sourceComponentId: "root", context: { idempotencyKey: "key-1" } },
+      { name: "save", sourceComponentId: "root", context: { idempotencyKey: "key-2" } },
+    ]);
+  });
+
+  test("once absent or false adds no key and sends the same payload as today", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages("s_form_once_off", [
+          { id: "root", component: "Card", children: ["bare", "off"] },
+          { id: "bare", component: "Form", submit: "save_bare", submitLabel: "Save", children: ["b1"] },
+          { id: "b1", component: "Field", field: "title", input: "text", label: "f.title" },
+          { id: "off", component: "Form", submit: "save_off", submitLabel: "Save", once: false, children: ["o1"] },
+          { id: "o1", component: "Field", field: "title", input: "text", label: "f.title" },
+        ]),
+        WORDS,
+      ),
+    );
+    await app.type("id:s_form_once_off:b1", "Fleet");
+    await app.type("id:s_form_once_off:o1", "Fleet");
+    await app.press("id:s_form_once_off:bare:submit");
+    await app.press("id:s_form_once_off:off:submit");
+    expect(sentActions(app)).toEqual([
+      { name: "save_bare", sourceComponentId: "bare", context: { title: "Fleet" } },
+      { name: "save_off", sourceComponentId: "off", context: { title: "Fleet" } },
+    ]);
+  });
+
+  test("with confirm, no sends nothing and keeps the key unused", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages("s_form_once_confirm", [
+          { id: "root", component: "Form", submit: "save", submitLabel: "Save", once: true, confirm: true, children: ["title"] },
+          { id: "title", component: "Field", field: "title", input: "text", label: "f.title" },
+        ]),
+        WORDS,
+        { idempotencyKeys: ["key-1", "key-2"] },
+      ),
+    );
+    await app.type("id:s_form_once_confirm:title", "Fleet");
+    await app.press("id:s_form_once_confirm:root:submit");
+    await app.press("id:s_form_once_confirm:root:ask:cancel");
+    expect(sentActions(app)).toEqual([]);
+    expect(app.value("id:s_form_once_confirm:title")).toBe("Fleet");
+    await app.press("id:s_form_once_confirm:root:submit");
+    await app.press("id:s_form_once_confirm:root:ask:yes");
+    expect(sentActions(app)).toEqual([
+      { name: "save", sourceComponentId: "root", context: { title: "Fleet", idempotencyKey: "key-1" } },
+    ]);
+  });
+
+  test("with version, both the version and the key are in the context", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages(
+          "s_form_once_version",
+          [
+            { id: "root", component: "Form", submit: "save", submitLabel: "Save", once: true, version: { "@path": "/item/version" }, children: ["title"] },
+            { id: "title", component: "Field", field: "title", input: "text", label: "f.title" },
+          ],
+          { item: { version: 9 } },
+        ),
+        WORDS,
+        { idempotencyKeys: ["key-1", "key-2"] },
+      ),
+    );
+    await app.type("id:s_form_once_version:title", "Fleet");
+    await app.press("id:s_form_once_version:root:submit");
+    expect(sentActions(app)).toEqual([
+      { name: "save", sourceComponentId: "root", context: { title: "Fleet", version: 9, idempotencyKey: "key-1" } },
     ]);
   });
 });

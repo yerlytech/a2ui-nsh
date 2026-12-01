@@ -20,6 +20,10 @@
  * - `againstBeforeLabel`: optional, the words after a `Metric`'s change;
  * - `answer`: optional, the record the last action was answered with (the
  *   `answer` renderer option); `a2ui.answer` replaces it while open;
+ * - `idempotencyKeys`: optional, the keys a `once` form hands to its
+ *   `newIdempotencyKey` option, in order (the renderer option);
+ * - `refuseActions`: optional, the host refuses every action (`true`) or the
+ *   named ones (a list), posting `a2ui.refusedAction` and failing the dispatch;
  * - `previewBase`: optional, a `Preview` posts `a2ui.preview` with its action
  *   and body and draws `previewBase + encodeURIComponent(action)` (the
  *   `preview` renderer option); with `previewFails` the ask is refused;
@@ -108,6 +112,25 @@ function XlargeHarnessApp(): JSX.Element {
   const answer = signal<Record<string, unknown> | null>(asRecord(params["answer"]));
   host.on("a2ui.answer", (payload) => answer.set(asRecord(payload)));
   const previewBase = params["previewBase"];
+  const idempotencyKeys = Array.isArray(params["idempotencyKeys"])
+    ? [...params["idempotencyKeys"]]
+    : undefined;
+  let keyFallback = 0;
+  const newIdempotencyKey =
+    idempotencyKeys === undefined
+      ? undefined
+      : () => {
+          const next = idempotencyKeys.shift();
+          if (typeof next === "string") {
+            return next;
+          }
+          keyFallback += 1;
+          return "key-" + keyFallback;
+        };
+  const refuseActions = params["refuseActions"];
+  const refusesAction = (name: string): boolean =>
+    refuseActions === true ||
+    (Array.isArray(refuseActions) && refuseActions.includes(name));
   const timers = params["manualTimers"] === true ? manualTimers() : undefined;
   if (timers !== undefined) {
     host.on("a2ui.advance", (payload) => timers.advance(typeof payload === "number" ? payload : 0));
@@ -125,6 +148,7 @@ function XlargeHarnessApp(): JSX.Element {
               : Promise.resolve(`${previewBase}${encodeURIComponent(action)}`);
           }
         : undefined,
+    newIdempotencyKey,
     previewPauseMs: typeof params["previewPauseMs"] === "number" ? params["previewPauseMs"] : undefined,
     translate: (code) => translations[code] ?? code,
     toastMs: typeof params["toastMs"] === "number" ? params["toastMs"] : undefined,
@@ -146,7 +170,13 @@ function XlargeHarnessApp(): JSX.Element {
     strictMode: params["strictMode"] === true,
     skipValidation: params["skipValidation"] === true,
     nowIso: () => "2026-11-23T00:00:00.000Z",
-    onAction: (envelope) => safePost("a2ui.action", envelope),
+    onAction: (envelope) => {
+      if (refusesAction(envelope.action.name)) {
+        safePost("a2ui.refusedAction", envelope);
+        throw new Error("action refused by the test host");
+      }
+      safePost("a2ui.action", envelope);
+    },
     onError: (envelope) => safePost("a2ui.error", envelope),
   });
 

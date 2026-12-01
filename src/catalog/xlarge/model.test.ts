@@ -1,6 +1,8 @@
 import { describe, expect, test } from "nsh/test";
 import {
   actionContext,
+  onceContext,
+  onceKey,
   appendUnit,
   bindingPath,
   boardCardTitle,
@@ -1189,5 +1191,30 @@ describe("Table board helpers", () => {
 
   test("boardMoveBody allows no move to the empty column", () => {
     expect(boardMoveBody({ id: "r1", version: 4, state: "active" }, "state", "deals.move", undefined, "")).toBeUndefined();
+  });
+});
+
+describe("xlarge Form once key", () => {
+  test("one key is made per slot and reused until a send is accepted", () => {
+    let made = 0;
+    const make = (): string => "key-" + String(++made);
+    expect(onceKey(undefined, undefined, make)).toBe(undefined);
+    expect(onceKey(false, undefined, make)).toBe(undefined);
+    expect(onceKey("true", undefined, make)).toBe(undefined);
+    expect(onceKey(true, undefined, make)).toBe("key-1");
+    expect(onceKey(true, "key-1", make)).toBe("key-1");
+    // The renderer clears the key after an accepted send.
+    expect(onceKey(true, undefined, make)).toBe("key-2");
+    expect(made).toBe(2);
+  });
+
+  test("a once key sits beside version, and without one the context is untouched", () => {
+    const context = { title: "Fleet", version: 9 };
+    expect(onceContext(context, "key-1")).toEqual({
+      title: "Fleet",
+      version: 9,
+      idempotencyKey: "key-1",
+    });
+    expect(onceContext(context, undefined)).toBe(context);
   });
 });
