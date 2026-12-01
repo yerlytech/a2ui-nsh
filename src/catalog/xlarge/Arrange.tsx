@@ -289,22 +289,26 @@ export function createXlargeArrange(
                 </View>
                 <If when={row().shown && row().fields.length > 0}>
                   <View class="gap-1">
-                    <Button
-                      testID={`${props.testId}:item:${row().index}:fold`}
-                      accessibilityState={{ expanded: unfolded().has(row().key) }}
-                      disabled={sending()}
-                      class={BUTTON_CLASS.secondary}
-                      onPress={() => toggleFold(row().key)}
-                    >
-                      <Text class={BUTTON_TEXT_CLASS.secondary}>{foldText(row().text, row().fields)}</Text>
-                    </Button>
+                    {/* `nsh/base` `Button` has no `accessibilityState` in the
+                        pinned nsh; the expanding state rides its wrapper, as
+                        the basic catalog's controls do. */}
+                    <View accessibilityState={{ expanded: unfolded().has(row().key) }}>
+                      <Button
+                        testID={`${props.testId}:item:${row().index}:fold`}
+                        disabled={sending()}
+                        class={BUTTON_CLASS.secondary}
+                        onPress={() => toggleFold(row().key)}
+                      >
+                        <Text class={BUTTON_TEXT_CLASS.secondary}>{foldText(row().text, row().fields)}</Text>
+                      </Button>
+                    </View>
                     <If when={unfolded().has(row().key)}>
                       <View
                         testID={`${props.testId}:item:${row().index}:fields`}
                         role="list"
                         class="gap-1"
                       >
-                        <Each of={row().fields} key="key">
+                        <Each of={row().fields} key={(field) => field.key}>
                           {(field) => (
                             <View
                               testID={`${props.testId}:item:${row().index}:field:${field().index}`}
