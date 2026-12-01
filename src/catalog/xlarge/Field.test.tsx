@@ -1,7 +1,9 @@
 import { describe, expect, open, test } from "nsh/test";
 import consentFlag from "../../../tests/fixtures/xlarge-consent-flag-synthetic.json";
+import picker from "../../../tests/fixtures/xlarge-picker-synthetic.json";
 import {
   HARNESS,
+  announced,
   harnessOptions,
   reportedErrors,
   sentActions,
@@ -18,6 +20,11 @@ const WORDS = {
   "f.members": "Members",
   "f.note": "Note",
   "f.at": "At",
+  "f.eight": "Eight",
+  "f.nine": "Nine",
+  "f.many": "Many",
+  "f.pick": "Pick",
+  "f.coded": "Coded",
   "f.contact": "Contact",
   "f.code": "Code",
   "f.named": "Deal for {name}",
@@ -888,6 +895,135 @@ describe("xlarge catalog Field", () => {
         .filter((post) => post.name === "a2ui.openUrl")
         .map((post) => (post.data as { url: string }).url),
     ).toEqual(["/help"]);
+  });
+
+  test("a record picker with eight rows and no more mark has no search box", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions([...picker.messages], WORDS, MANUAL),
+    );
+    expect(reportedErrors(app)).toEqual([]);
+    expect(app.count("id:picker:eight:search")).toBe(0);
+    expect(app.count("id:picker:eight:more")).toBe(0);
+    expect(app.count("id:picker:eight")).toBe(1);
+  });
+
+  test("a record picker over nine rows shows a named search box and no More", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions([...picker.messages], WORDS, MANUAL),
+    );
+    expect(app.count("id:picker:nine:search")).toBe(1);
+    expect(app.accessibility("id:picker:nine:search")?.name).toBe("Search");
+    expect(app.count("id:picker:nine:more")).toBe(0);
+  });
+
+  test("typing waits 300 ms and each keystroke cancels the earlier ask", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions([...picker.messages], WORDS, MANUAL),
+    );
+    await app.type("id:picker:nine:search", "a");
+    await app.host.send("a2ui.advance", 299);
+    expect(sentActions(app)).toEqual([]);
+    await app.type("id:picker:nine:search", "b");
+    await app.host.send("a2ui.advance", 1);
+    expect(sentActions(app)).toEqual([]);
+    await app.host.send("a2ui.advance", 299);
+    expect(sentActions(app)).toEqual([
+      {
+        name: "nine.list",
+        sourceComponentId: "nine",
+        context: { limit: 20, query: "ab" },
+      },
+    ]);
+  });
+
+  test("the rows a search answers with replace the offer", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions([...picker.messages], WORDS, MANUAL),
+    );
+    await app.type("id:picker:nine:search", "acme");
+    await app.host.send("a2ui.advance", 300);
+    await app.host.send("a2ui.answer", {
+      rows: [{ id: "found", name: "Found" }],
+    });
+    await app.press("id:picker:nine:trigger");
+    expect(app.texts()).toContain("Found");
+    expect(app.texts()).not.toContain("N 1");
+  });
+
+  test("the chosen row stays shown and selected after a search omits it", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions([...picker.messages], WORDS, MANUAL),
+    );
+    await app.press("id:picker:nine:trigger");
+    await app.press("text:N 3");
+    await app.type("id:picker:nine:search", "other");
+    await app.host.send("a2ui.advance", 300);
+    await app.host.send("a2ui.answer", {
+      rows: [{ id: "other", name: "Other" }],
+    });
+    expect(app.texts()).toContain("N 3");
+    await app.press("id:picker:root:submit");
+    expect(sentActions(app)).toEqual([
+      {
+        name: "nine.list",
+        sourceComponentId: "nine",
+        context: { limit: 20, query: "other" },
+      },
+      { name: "save", sourceComponentId: "root", context: { nine: "n3" } },
+    ]);
+  });
+
+  test("More shows only with the more mark and appends its next page", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions([...picker.messages], WORDS, MANUAL),
+    );
+    expect(app.count("id:picker:nine:more")).toBe(0);
+    expect(app.count("id:picker:many:more")).toBe(1);
+    expect(app.accessibility("id:picker:many:more")?.name).toBe("More");
+    await app.press("id:picker:many:more");
+    expect(sentActions(app)).toEqual([
+      {
+        name: "many.list",
+        sourceComponentId: "many",
+        context: { cursor: "cursor-many" },
+      },
+    ]);
+    await app.host.send("a2ui.answer", {
+      rows: [{ id: "m10", name: "M 10" }],
+      nextCursor: "cursor-next",
+    });
+    expect(app.texts()).toContain("M 10");
+    expect(announced(app)).toEqual(["1 rows added"]);
+    expect(app.shows("id:picker:many:more")).toBe(true);
+    await app.press("id:picker:many:more");
+    expect(sentActions(app)[1]).toEqual({
+      name: "many.list",
+      sourceComponentId: "many",
+      context: { cursor: "cursor-next" },
+    });
+    await app.host.send("a2ui.answer", {
+      rows: [{ id: "m11", name: "M 11" }],
+    });
+    expect(app.texts()).toContain("M 11");
+    expect(app.shows("id:picker:many:more")).toBe(false);
+    expect(announced(app)).toEqual(["1 rows added", "1 rows added"]);
+  });
+
+  test("a choice field and an optionPrefix picker draw as before", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions([...picker.messages], WORDS, MANUAL),
+    );
+    expect(app.count("id:picker:pick:search")).toBe(0);
+    expect(app.count("id:picker:pick:more")).toBe(0);
+    expect(app.count("id:picker:coded:search")).toBe(0);
+    expect(app.count("id:picker:coded:more")).toBe(0);
   });
 
   test("a phrase used twice links both places", async () => {

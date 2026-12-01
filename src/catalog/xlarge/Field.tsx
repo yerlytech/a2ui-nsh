@@ -11,8 +11,14 @@
  * with `accept` and `retention`; without that option it draws the text box
  * as before). `labelParams` fills the translated label. A text field with
  * `suggest` asks that action after a pause and lists its answer to pick or
- * ignore. `autofill` maps a known word to the Input `autoComplete`, and
- * `one-time-code` also asks for the decimal keypad. Unknown inputs draw as text.
+ * ignore. A `record`/`records` picker over more than 8 rows, or over a list
+ * with a `/_more/<from>` mark, shows a named search box that asks the list's
+ * own action (named by `from`) with `searchInput` and the trimmed `query`
+ * after a 300 ms pause, and a named More button while the mark is set that
+ * sends the mark's cursor and appends the answered page. The chosen row stays
+ * first, even when a search's rows leave it out. `autofill` maps a known word
+ * to the Input `autoComplete`, and `one-time-code` also asks for the decimal
+ * keypad. Unknown inputs draw as text.
  * `when` (a data binding) hides the field as `guardShown` says, and a
  * hidden field's draft value is dropped, so it is not sent with the
  * enclosing `Form`.
@@ -51,11 +57,22 @@ import {
   fieldOptions,
   guardShown,
   isBlank,
+  mergeTablePage,
   messageText,
   recordRowsPath,
   suggestQuery,
   suggestionItems,
+  tablePageInput,
+  tableRows,
+  type FieldOption,
+  type TablePageState,
 } from "./model";
+
+/** xlarge's picker search: a named box once a list is longer than this. */
+const SEARCH_FROM = 8;
+
+/** How long xlarge's picker waits after a keystroke before asking. */
+const TYPING_PAUSE_MS = 300;
 
 function asText(value: unknown): string {
   if (value === null || value === undefined) {
@@ -92,6 +109,7 @@ export function createXlargeField(
     const optionsProp = props.bridge.prop("options");
     const optionsAtProp = props.bridge.prop("optionsAt");
     const optionPrefixProp = props.bridge.prop("optionPrefix");
+    const searchInputProp = props.bridge.prop("searchInput");
     const valueKeyProp = props.bridge.prop("value");
     const showProp = props.bridge.prop("show");
     const suggestProp = props.bridge.prop("suggest");
@@ -243,7 +261,18 @@ export function createXlargeField(
       const path = rowsPath();
       return path !== undefined ? props.store.dataSignal(path)() : undefined;
     });
-    const choices = computed(() =>
+    const loaded = signal<readonly unknown[] | undefined>(undefined);
+    let seenRows: unknown;
+    effect(() => {
+      const next = rows();
+      if (next === seenRows) {
+        return;
+      }
+      seenRows = next;
+      loaded.set(undefined);
+    });
+    const drawnRows = computed<unknown>(() => loaded() ?? rows());
+    const rawChoices = computed(() =>
       fieldOptions(
         {
           input: inputProp(),
@@ -255,9 +284,52 @@ export function createXlargeField(
           value: unwrapBinding(valueKeyProp()),
           show: showProp(),
         },
-        rows(),
+        drawnRows(),
         options.translate,
       ),
+    );
+    const optionPrefix = computed(() => unwrapBinding(optionPrefixProp()));
+    const recordPicker = computed(
+      () => inputProp() === "record" || inputProp() === "records",
+    );
+    const morePath = computed(() => {
+      const path = rowsPath();
+      return path !== undefined ? `/_more${path}` : undefined;
+    });
+    const moreMark = computed<unknown>(() => {
+      const path = morePath();
+      return path !== undefined ? props.store.dataSignal(path)() : undefined;
+    });
+    const moreSet = computed(() => moreMark() !== undefined && moreMark() !== null);
+    const page = signal<TablePageState>({ hasMore: false });
+    let seenMoreMark: unknown;
+    effect(() => {
+      const mark = moreMark();
+      if (mark === seenMoreMark) {
+        return;
+      }
+      seenMoreMark = mark;
+      page.set({
+        ...(typeof mark === "string" && mark.length > 0 ? { cursor: mark } : {}),
+        hasMore: mark !== undefined && mark !== null,
+      });
+    });
+    const searchText = signal("");
+    const searchable = computed(
+      () =>
+        recordPicker() &&
+        rowsPath() !== undefined &&
+        optionPrefix() === undefined &&
+        (searchText().length > 0 ||
+          moreSet() ||
+          rawChoices().length > SEARCH_FROM),
+    );
+    const moreVisible = computed(
+      () =>
+        recordPicker() &&
+        rowsPath() !== undefined &&
+        optionPrefix() === undefined &&
+        page().hasMore,
     );
 
     const suggestAction = computed(() => unwrapOptionalString(suggestProp()));
@@ -321,18 +393,172 @@ export function createXlargeField(
     };
     cleanup(cancelSuggestionWait);
 
+    const searchInput = computed<Record<string, unknown>>(() => {
+      const raw = searchInputProp();
+      return typeof raw === "object" && raw !== null && !Array.isArray(raw)
+        ? { ...(raw as Record<string, unknown>) }
+        : {};
+    });
+    const listAction = computed(() => {
+      const from = fromProp();
+      return typeof from === "string" && from.length > 0 ? from : undefined;
+    });
+    let searchTimer: unknown;
+    let searchWaiting:
+      | {
+          readonly before: Readonly<Record<string, unknown>> | null | undefined;
+          readonly action: string;
+        }
+      | undefined;
+    let moreWaiting:
+      | {
+          readonly before: Readonly<Record<string, unknown>> | null | undefined;
+          readonly rows: readonly Record<string, unknown>[];
+        }
+      | undefined;
+    const fetching = signal(false);
+
+    const cancelSearchWait = (): void => {
+      if (searchTimer !== undefined) {
+        options.timers.clearTimeout(searchTimer);
+        searchTimer = undefined;
+      }
+    };
+
+    const askSearch = (text: string): void => {
+      const action = listAction();
+      if (action === undefined) {
+        return;
+      }
+      const requested = { before: rawAnswer(), action };
+      searchWaiting = requested;
+      const asked = searchInput();
+      const query = text.trim();
+      if (query.length > 0) {
+        asked["query"] = query;
+      }
+      void (async () => {
+        const sent = await sendXlargeAction(props, action, asked);
+        if (!sent && searchWaiting === requested) {
+          searchWaiting = undefined;
+        }
+      })();
+    };
+
+    const changeSearch = (value: string): void => {
+      searchText.set(value);
+      cancelSearchWait();
+      searchWaiting = undefined;
+      searchTimer = options.timers.setTimeout(() => {
+        searchTimer = undefined;
+        askSearch(value);
+      }, TYPING_PAUSE_MS);
+    };
+    cleanup(cancelSearchWait);
+
+    effect(() => {
+      const answer = rawAnswer();
+      const requestedSearch = searchWaiting;
+      if (requestedSearch !== undefined) {
+        if (answer == null || answer === requestedSearch.before) {
+          return;
+        }
+        searchWaiting = undefined;
+        loaded.set(tableRows(answer["rows"]));
+        const mark = moreMark();
+        page.set({
+          ...(typeof mark === "string" && mark.length > 0 ? { cursor: mark } : {}),
+          hasMore: mark !== undefined && mark !== null,
+        });
+        return;
+      }
+      const requestedMore = moreWaiting;
+      if (requestedMore === undefined || answer == null || answer === requestedMore.before) {
+        return;
+      }
+      moreWaiting = undefined;
+      const merged = mergeTablePage(requestedMore.rows, answer);
+      loaded.set(merged.rows);
+      page.set(merged.state);
+      fetching.set(false);
+      options.announce(`${merged.added} rows added`);
+    });
+
+    const askMore = async (): Promise<void> => {
+      const action = listAction();
+      if (
+        action === undefined ||
+        searchWaiting !== undefined ||
+        moreWaiting !== undefined ||
+        !page().hasMore
+      ) {
+        return;
+      }
+      const requested = { before: rawAnswer(), rows: tableRows(drawnRows()) };
+      moreWaiting = requested;
+      fetching.set(true);
+      const sent = await sendXlargeAction(props, action, tablePageInput(undefined, page()));
+      if (!sent && moreWaiting === requested) {
+        moreWaiting = undefined;
+        fetching.set(false);
+      }
+    };
+
+    const selectedRecords = computed<readonly string[]>(() => {
+      const held = current();
+      return Array.isArray(held) ? held.map(asText) : [];
+    });
+
+    const remembered = signal<readonly FieldOption[]>([]);
+    effect(() => {
+      const fresh = rawChoices();
+      remembered.update((prev) => {
+        const next = [...prev];
+        const at = new Map(next.map((option, index) => [option.value, index]));
+        let changed = false;
+        for (const option of fresh) {
+          const index = at.get(option.value);
+          if (index === undefined) {
+            at.set(option.value, next.length);
+            next.push(option);
+            changed = true;
+          } else if (next[index]?.title !== option.title) {
+            next[index] = option;
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    });
+
+    const chosenValues = computed<readonly string[]>(() => {
+      if (control() === "select") {
+        const held = current();
+        return isBlank(held) ? [] : [asText(held)];
+      }
+      return selectedRecords();
+    });
+
+    /** The chosen rows first, so a search that leaves one out still offers it. */
+    const shownChoices = computed<readonly FieldOption[]>(() => {
+      const all = rawChoices();
+      const known = remembered();
+      const chosen = chosenValues().map((value) =>
+        known.find((choice) => choice.value === value) ??
+        all.find((choice) => choice.value === value) ??
+        { value, title: value },
+      );
+      const taken = new Set(chosen.map((choice) => choice.value));
+      return [...chosen, ...all.filter((choice) => !taken.has(choice.value))];
+    });
+
     const chosenTitle = computed(() => {
       const held = current();
       if (isBlank(held)) {
         return undefined;
       }
       const value = asText(held);
-      return choices().find((choice) => choice.value === value)?.title ?? value;
-    });
-
-    const selectedRecords = computed<readonly string[]>(() => {
-      const held = current();
-      return Array.isArray(held) ? held.map(asText) : [];
+      return shownChoices().find((choice) => choice.value === value)?.title ?? value;
     });
 
     /** Keeps the chosen rows in row order, as xlarge's multi-select does. */
@@ -343,7 +569,7 @@ export function createXlargeField(
       } else {
         held.delete(value);
       }
-      const ordered = choices()
+      const ordered = rawChoices()
         .map((choice) => choice.value)
         .filter((choice) => held.has(choice));
       for (const kept of held) {
@@ -392,6 +618,17 @@ export function createXlargeField(
           >
             {required() ? `${label()} *` : label()}
           </Text>
+        </If>
+
+        <If when={searchable()}>
+          <Input
+            testID={`${props.testId}:search`}
+            value={searchText()}
+            placeholder={options.searchPlaceholder}
+            accessibilityLabel={options.searchPlaceholder}
+            class="min-h-[44px] w-full rounded-(--radius) border border-input bg-background px-3 py-2 text-sm text-foreground focus:border-primary"
+            onChange={(event) => changeSearch(event.value)}
+          />
         </If>
 
         <If when={control() === "flag"}>
@@ -446,7 +683,7 @@ export function createXlargeField(
             accessibilityLabel={accessibleName()}
             class="gap-1"
           >
-            <Each of={choices()} key={(choice) => choice.value}>
+            <Each of={shownChoices()} key={(choice) => choice.value}>
               {(choice) => (
                 <Checkbox
                   testID={`${props.testId}:option:${choice().value}`}
@@ -473,13 +710,13 @@ export function createXlargeField(
         <If when={control() === "select"}>
           <Select
             testID={props.testId}
-            items={choices().map((choice) => ({
+            items={shownChoices().map((choice) => ({
               value: choice.value,
               title: choice.title,
             }))}
             value={isBlank(current()) ? null : asText(current())}
             placeholder={example() ?? null}
-            searchable={choices().length > 8}
+            searchable={!searchable() && rawChoices().length > 8}
             accessibilityLabel={accessibleName()}
             trigger={
               <View
@@ -497,6 +734,18 @@ export function createXlargeField(
               draft.set(name(), event.value ?? "");
             }}
           />
+        </If>
+
+        <If when={moreVisible()}>
+          <Button
+            testID={`${props.testId}:more`}
+            accessibilityLabel={options.moreLabel}
+            disabled={fetching()}
+            class={BUTTON_CLASS.secondary}
+            onPress={() => void askMore()}
+          >
+            <Text class={BUTTON_TEXT_CLASS.secondary}>{options.moreLabel}</Text>
+          </Button>
         </If>
 
         <If when={control() === "date"}>

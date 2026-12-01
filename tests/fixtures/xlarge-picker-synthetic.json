@@ -1,0 +1,260 @@
+{
+  "source": "synthetic for a2ui-nsh's xlarge Field record picker; not captured from a running server",
+  "note": "Rows under /<from> are what xlarge sends; /_more/<from> is the list's next-page mark (the cursor), as xlarge's web client reads it.",
+  "messages": [
+    {
+      "version": "1.0",
+      "createSurface": {
+        "surfaceId": "picker",
+        "catalogId": "tech.yerly.xlarge/v1"
+      }
+    },
+    {
+      "version": "1.0",
+      "updateComponents": {
+        "surfaceId": "picker",
+        "components": [
+          {
+            "id": "root",
+            "component": "Form",
+            "submit": "save",
+            "submitLabel": "Save",
+            "children": [
+              "eight",
+              "nine",
+              "many",
+              "pick",
+              "coded"
+            ]
+          },
+          {
+            "id": "eight",
+            "component": "Field",
+            "field": "eight",
+            "input": "record",
+            "label": "f.eight",
+            "from": "eight.list",
+            "value": "id",
+            "show": "name"
+          },
+          {
+            "id": "nine",
+            "component": "Field",
+            "field": "nine",
+            "input": "record",
+            "label": "f.nine",
+            "from": "nine.list",
+            "value": "id",
+            "show": "name",
+            "searchInput": {
+              "limit": 20
+            }
+          },
+          {
+            "id": "many",
+            "component": "Field",
+            "field": "many",
+            "input": "records",
+            "label": "f.many",
+            "from": "many.list",
+            "value": "id",
+            "show": "name",
+            "searchInput": {
+              "limit": 20
+            }
+          },
+          {
+            "id": "pick",
+            "component": "Field",
+            "field": "pick",
+            "input": "choice",
+            "label": "f.pick",
+            "options": [
+              "one",
+              "two",
+              "three",
+              "four",
+              "five",
+              "six",
+              "seven",
+              "eight",
+              "nine"
+            ]
+          },
+          {
+            "id": "coded",
+            "component": "Field",
+            "field": "coded",
+            "input": "record",
+            "label": "f.coded",
+            "from": "coded.list",
+            "value": "id",
+            "show": "name",
+            "optionPrefix": "code."
+          }
+        ]
+      }
+    },
+    {
+      "version": "1.0",
+      "updateDataModel": {
+        "surfaceId": "picker",
+        "path": "/",
+        "value": {
+          "eight.list": [
+            {
+              "id": "e1",
+              "name": "E 1"
+            },
+            {
+              "id": "e2",
+              "name": "E 2"
+            },
+            {
+              "id": "e3",
+              "name": "E 3"
+            },
+            {
+              "id": "e4",
+              "name": "E 4"
+            },
+            {
+              "id": "e5",
+              "name": "E 5"
+            },
+            {
+              "id": "e6",
+              "name": "E 6"
+            },
+            {
+              "id": "e7",
+              "name": "E 7"
+            },
+            {
+              "id": "e8",
+              "name": "E 8"
+            }
+          ],
+          "nine.list": [
+            {
+              "id": "n1",
+              "name": "N 1"
+            },
+            {
+              "id": "n2",
+              "name": "N 2"
+            },
+            {
+              "id": "n3",
+              "name": "N 3"
+            },
+            {
+              "id": "n4",
+              "name": "N 4"
+            },
+            {
+              "id": "n5",
+              "name": "N 5"
+            },
+            {
+              "id": "n6",
+              "name": "N 6"
+            },
+            {
+              "id": "n7",
+              "name": "N 7"
+            },
+            {
+              "id": "n8",
+              "name": "N 8"
+            },
+            {
+              "id": "n9",
+              "name": "N 9"
+            }
+          ],
+          "many.list": [
+            {
+              "id": "m1",
+              "name": "M 1"
+            },
+            {
+              "id": "m2",
+              "name": "M 2"
+            },
+            {
+              "id": "m3",
+              "name": "M 3"
+            },
+            {
+              "id": "m4",
+              "name": "M 4"
+            },
+            {
+              "id": "m5",
+              "name": "M 5"
+            },
+            {
+              "id": "m6",
+              "name": "M 6"
+            },
+            {
+              "id": "m7",
+              "name": "M 7"
+            },
+            {
+              "id": "m8",
+              "name": "M 8"
+            },
+            {
+              "id": "m9",
+              "name": "M 9"
+            }
+          ],
+          "coded.list": [
+            {
+              "id": "c1",
+              "name": "C 1"
+            },
+            {
+              "id": "c2",
+              "name": "C 2"
+            },
+            {
+              "id": "c3",
+              "name": "C 3"
+            },
+            {
+              "id": "c4",
+              "name": "C 4"
+            },
+            {
+              "id": "c5",
+              "name": "C 5"
+            },
+            {
+              "id": "c6",
+              "name": "C 6"
+            },
+            {
+              "id": "c7",
+              "name": "C 7"
+            },
+            {
+              "id": "c8",
+              "name": "C 8"
+            },
+            {
+              "id": "c9",
+              "name": "C 9"
+            }
+          ],
+          "_more": {
+            "many.list": "cursor-many",
+            "coded.list": "cursor-coded"
+          }
+        }
+      }
+    }
+  ]
+}
