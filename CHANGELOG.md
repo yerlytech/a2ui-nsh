@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The pure exported `xlargePageTitle(root, model, translate)` function gives hosts xlarge's web-client screen title: a non-empty root `heading` value with optional `headingPrefix`, then `title ?? pageTitle`, so navigation can title any xlarge root without changing component drawing.
 - xlarge `Table` draws bound `board`/`cards` dashboards with number, chart, list and formula cards and a keyboard-reachable drop action that follows `screen:shell.boards`.
 - xlarge `Columns` keeps a child with literal `sticky: true` 80pt from the top while the columns are side by side; compact stacked columns continue to scroll normally.
 - xlarge `Table` draws grouped rows as an accessible card board with translated labels and counts, a rows/board toggle, card opening, and keyboard-reachable moves that send `move` before refreshing the current screen.

@@ -29,8 +29,12 @@ components: the four its `crm.deals` screen uses (`Card`, `Field`, `Form`,
 `Table`) and `Text`, `Toast`, `Refusal`, `Image`, `QrCode`, `Columns`,
 `Detail`, `Metric`, and `ChequeLeaf`. Register them
 with `registerXlargeCatalogComponents(registry, { translate })` and register
-xlarge's catalog definition on the store. Coverage per catalog is in
-[`docs/catalog-parity.md`](docs/catalog-parity.md).
+xlarge's catalog definition on the store. A host can call the exported pure
+`xlargePageTitle(root, model, translate)` function to name its navigation title
+as xlarge's web client does: a non-empty value at the root's `heading` path wins
+(with `headingPrefix` translation when present), followed by `title ?? pageTitle`
+translated when it is a string, and otherwise an empty string. Coverage per
+catalog is in [`docs/catalog-parity.md`](docs/catalog-parity.md).
 
 ## Targets and known limits
 

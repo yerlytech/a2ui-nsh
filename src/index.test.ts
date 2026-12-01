@@ -306,6 +306,7 @@ const ENTRY_EXPORTS: ReadonlyArray<readonly [string, readonly string[]]> = [
       "collectFieldSpecs",
       "createXlargeRenderers",
       "registerXlargeCatalogComponents",
+      "xlargePageTitle",
     ],
   ],
 ];

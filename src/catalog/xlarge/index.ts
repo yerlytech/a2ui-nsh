@@ -55,6 +55,7 @@ export { createXlargeChequeLeaf } from "./ChequeLeaf";
 export { createXlargeColumns } from "./Columns";
 export { createXlargeDetail } from "./Detail";
 export { createXlargeMetric } from "./Metric";
+export { xlargePageTitle } from "./page_title";
 export { createXlargeQrCode } from "./QrCode";
 export { createXlargeRefusal } from "./Refusal";
 export { screenDraft, withScreenDraft } from "./screen_draft";

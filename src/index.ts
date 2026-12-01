@@ -401,5 +401,6 @@ export {
   collectFieldSpecs,
   createXlargeRenderers,
   registerXlargeCatalogComponents,
+  xlargePageTitle,
   type XlargeRendererOptions,
 } from "./catalog/xlarge";
