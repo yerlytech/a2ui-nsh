@@ -1,4 +1,5 @@
 import { describe, expect, open, test } from "nsh/test";
+import portalLink from "../../../tests/fixtures/xlarge-portal-link-synthetic.json";
 import {
   HARNESS,
   harnessOptions,
@@ -604,5 +605,74 @@ describe("xlarge catalog Form once", () => {
     expect(sentActions(app)).toEqual([
       { name: "save", sourceComponentId: "root", context: { title: "Fleet", version: 9, idempotencyKey: "key-1" } },
     ]);
+  });
+
+  test("a form with answer draws nothing before an answer, without the key, or with an empty value", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(portalLink.messages, portalLink.translations),
+    );
+    expect(reportedErrors(app)).toEqual([]);
+    expect(app.shows("id:synthetic.form_answer:root:answer")).toBe(false);
+    expect(app.texts()).not.toContain("Shown once");
+
+    await app.host.send("a2ui.answer", { other: "/invite/abc" });
+    expect(app.shows("id:synthetic.form_answer:root:answer")).toBe(false);
+
+    await app.host.send("a2ui.answer", { portal: "" });
+    expect(app.shows("id:synthetic.form_answer:root:answer")).toBe(false);
+  });
+
+  test("a full URL answer is shown as it came under the shown-once words", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(portalLink.messages, portalLink.translations, {
+        answer: portalLink.answer,
+      }),
+    );
+    expect(reportedErrors(app)).toEqual([]);
+    expect(app.shows("id:synthetic.form_answer:root:answer")).toBe(true);
+    expect(app.texts()).toContain("Shown once");
+    expect(app.value("id:synthetic.form_answer:root:answer:value")).toBe(
+      "https://portal.example.test/invite/once-abc",
+    );
+    // The value is selectable read-only text named by the same words.
+    expect(app.shows("label:Shown once")).toBe(true);
+  });
+
+  test("a path answer without serverOrigin is shown as the path", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(portalLink.messages, portalLink.translations, {
+        answer: { portal: "/invite/once-abc" },
+      }),
+    );
+    expect(app.value("id:synthetic.form_answer:root:answer:value")).toBe("/invite/once-abc");
+  });
+
+  test("a dialog form with answer stays open after an accepted send", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages("s_form_answer_dialog", [
+          { id: "root", component: "Form", dialog: true, title: "act.add", answer: "portal", submit: "create", children: ["title"] },
+          { id: "title", component: "Field", field: "title", input: "text", label: "f.title" },
+        ]),
+        { ...WORDS, ...portalLink.translations },
+      ),
+    );
+    await app.press("label:Add a deal");
+    await app.type("id:s_form_answer_dialog:title", "kept");
+    await app.press("id:s_form_answer_dialog:root:submit");
+    expect(sentActions(app)).toEqual([
+      { name: "create", sourceComponentId: "root", context: { title: "kept" } },
+    ]);
+    // It stays open and keeps the draft so the answer can be read.
+    expect(app.shows("id:s_form_answer_dialog:root:body")).toBe(true);
+    expect(app.value("id:s_form_answer_dialog:title")).toBe("kept");
+
+    await app.host.send("a2ui.answer", { portal: "/invite/kept" });
+    expect(app.shows("id:s_form_answer_dialog:root:answer")).toBe(true);
+    expect(app.value("id:s_form_answer_dialog:root:answer:value")).toBe("/invite/kept");
   });
 });

@@ -184,6 +184,13 @@ export interface XlargeRendererOptions {
    */
   readonly fileUrl?: (id: string) => string | undefined;
   /**
+   * The xlarge server origin, such as `https://app.xlarge.test`. A `/` path
+   * in a `Form` answer (`answer`) is shown as this origin plus the path, as
+   * xlarge web client shows a portal link; without it the path is shown as
+   * it came. Sits beside `fileUrl`, the seam that reads an attachment back.
+   */
+  readonly serverOrigin?: string;
+  /**
    * Picks and sends the file a `Field` with `input: "file"` asks for. Asked
    * with the field's `accept` and `retention` as the surface gave them (an
    * absent one is not invented), it answers the attachment `{ id, name }`
@@ -258,6 +265,7 @@ export interface ResolvedXlargeOptions {
   readonly weekdayLabels: readonly string[];
   readonly monthLabels: readonly string[];
   readonly fileUrl: ((id: string) => string | undefined) | undefined;
+  readonly serverOrigin: string | undefined;
   readonly upload: UploadFile | undefined;
   readonly openUrl: ((url: string) => void) | undefined;
   readonly againstBeforeLabel: string;
@@ -321,6 +329,7 @@ export function resolveXlargeOptions(
     weekdayLabels: options.weekdayLabels?.length === 7 ? options.weekdayLabels : WEEKDAYS,
     monthLabels: options.monthLabels?.length === 12 ? options.monthLabels : MONTHS,
     fileUrl: options.fileUrl,
+    serverOrigin: options.serverOrigin,
     upload: options.upload,
     openUrl: options.openUrl,
     againstBeforeLabel: options.againstBeforeLabel ?? "vs before",

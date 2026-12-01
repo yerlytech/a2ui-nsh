@@ -27,6 +27,12 @@
  * submit adds its non-empty cells as `cells`. A product change clears the grid
  * and its quantities. A refusal says `matrix.failed`.
  *
+ * With `answer` (a string key), when the host's answer holds a non-empty
+ * string under it, the form shows `action.answer_once` and that value once,
+ * below the fields, as xlarge does. A `/` path is made absolute with the
+ * host's `serverOrigin`; without it it stays the path. Such a form keeps its
+ * dialog open and its draft after an accepted send and follows no `after`.
+ *
  * The submitted context also carries `version` when the form declares one: a
  * data binding is read at submit time, a literal goes as it is, and an absent
  * or null one adds nothing (`actionContext`). The whole form, dialog opener
@@ -53,6 +59,7 @@ import {
   readGuard,
   type ResolvedXlargeOptions,
 } from "./context";
+import { formAnswerText } from "./form_answer";
 import { matrixCells, matrixGrid, type MatrixGrid, type MatrixQuantities } from "./matrix";
 import {
   SUGGEST_PAUSE_MS,
@@ -138,6 +145,7 @@ export function createXlargeForm(
     const unlessProp = props.bridge.prop("unless");
     const matrixProp = props.bridge.prop("matrix");
     const matrixFieldProp = props.bridge.prop("matrixField");
+    const answerProp = props.bridge.prop("answer");
 
     const children = computed(() => extractChildNodes(childrenProp()));
     const shown = computed(() => guardShown(readGuard(whenProp()), readGuard(unlessProp())));
@@ -162,6 +170,10 @@ export function createXlargeForm(
     );
     const product = computed(() => draftText(draft.values()[matrixField()]));
     const rawAnswer = computed(() => options.answer?.());
+    const answerKey = computed(() => unwrapOptionalString(answerProp()));
+    const shownAnswer = computed(() =>
+      formAnswerText(rawAnswer(), answerKey(), options.serverOrigin),
+    );
     const grid = signal<MatrixGrid | undefined>(undefined);
     const quantities = signal<MatrixQuantities>({});
     const matrixFailed = signal(false);
@@ -304,10 +316,13 @@ export function createXlargeForm(
           props,
           payload.name,
           payload.context,
-          () => unwrapOptionalString(afterProp()),
+          () =>
+            answerKey() === undefined ? unwrapOptionalString(afterProp()) : undefined,
           () => {
             idempotencyKey = undefined;
-            if (filters === undefined) {
+            // xlarge: a form with `answer` stays open after an accepted send
+            // so the answer can be read, and follows no `after`.
+            if (filters === undefined && answerKey() === undefined) {
               draft.reset();
               open.set(false);
             }
@@ -416,6 +431,21 @@ export function createXlargeForm(
                 <Text testID={`${props.testId}:matrix:failed`} class="text-sm text-destructive">
                   {options.translate("matrix.failed")}
                 </Text>
+              </If>
+              <If when={shownAnswer() !== undefined}>
+                <View testID={`${props.testId}:answer`} class="gap-1">
+                  <Text class="text-sm text-muted-foreground">
+                    {options.translate("action.answer_once")}
+                  </Text>
+                  <Input
+                    testID={`${props.testId}:answer:value`}
+                    value={shownAnswer() ?? ""}
+                    readonly
+                    caret={false}
+                    accessibilityLabel={options.translate("action.answer_once")}
+                    class="rounded-(--radius) border border-border bg-muted px-3 py-2 font-mono text-sm text-foreground"
+                  />
+                </View>
               </If>
               <View class="flex-row gap-2">
                 <Button
