@@ -1,0 +1,37 @@
+{
+  "source": "synthetic, no captured xlarge screen yet; the complaints Field with draft: true",
+  "messages": [
+    {
+      "version": "1.0",
+      "createSurface": { "surfaceId": "synthetic.draft", "catalogId": "tech.yerly.xlarge/v1" }
+    },
+    {
+      "version": "1.0",
+      "updateComponents": {
+        "surfaceId": "synthetic.draft",
+        "components": [
+          {
+            "id": "root",
+            "component": "Form",
+            "submit": "complaints.save",
+            "submitLabel": "action.save",
+            "children": ["complaint"]
+          },
+          {
+            "id": "complaint",
+            "component": "Field",
+            "field": "complaint",
+            "input": "note",
+            "label": "complaints.field.complaint",
+            "checks": ["required"],
+            "draft": true
+          }
+        ]
+      }
+    },
+    {
+      "version": "1.0",
+      "updateDataModel": { "surfaceId": "synthetic.draft", "path": "/", "value": {} }
+    }
+  ]
+}

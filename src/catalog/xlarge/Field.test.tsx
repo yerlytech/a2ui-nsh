@@ -1,11 +1,13 @@
 import { describe, expect, open, test } from "nsh/test";
 import consentFlag from "../../../tests/fixtures/xlarge-consent-flag-synthetic.json";
+import draftField from "../../../tests/fixtures/xlarge/field-draft-synthetic.json";
 import picker from "../../../tests/fixtures/xlarge-picker-synthetic.json";
 import {
   HARNESS,
   announced,
   harnessOptions,
   reportedErrors,
+  refusedActions,
   sentActions,
   surfaceMessages,
 } from "./test_support";
@@ -37,6 +39,16 @@ const WORDS = {
   "consent.terms": "terms",
   "consent.repeat": "Read the terms and the terms.",
   "consent.help": "help",
+};
+
+const DRAFT_WORDS = {
+  "complaints.field.complaint": "Complaint",
+  "action.save": "Save",
+  "agents.action.draft": "Draft with the assistant",
+  "agents.drafting": "Drafting…",
+  "agents.draft_needs_words": "Add a few words first",
+  "agents.drafted": "Drafted",
+  "agents.draft_refused": "Could not draft ({reason})",
 };
 
 function fieldForm(surfaceId: string, fields: Record<string, unknown>[], data: Record<string, unknown> = {}) {
@@ -1054,5 +1066,157 @@ describe("xlarge catalog Field", () => {
         .filter((post) => post.name === "a2ui.openUrl")
         .map((post) => (post.data as { url: string }).url),
     ).toEqual(["/terms", "/terms"]);
+  });
+
+  test("without draft or with any value but true no draft button is drawn", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        fieldForm("s_fld_draft_off", [
+          { id: "plain", component: "Field", field: "plain", input: "text", label: "f.name" },
+          {
+            id: "yes",
+            component: "Field",
+            field: "yes",
+            input: "text",
+            label: "f.name",
+            draft: "yes",
+          },
+        ]),
+        WORDS,
+        { skipValidation: true },
+      ),
+    );
+    expect(app.count("id:s_fld_draft_off:plain:draft")).toBe(0);
+    expect(app.count("id:s_fld_draft_off:yes:draft")).toBe(0);
+    expect(app.count("id:s_fld_draft_off:yes:draft:status")).toBe(0);
+  });
+
+  test("draft: true draws the named button below the box and the box keeps its name", async () => {
+    const app = await open(HARNESS, harnessOptions(draftField.messages as unknown[], DRAFT_WORDS));
+    const field = "id:synthetic.draft:complaint";
+    expect(app.shows(`${field}:draft`)).toBe(true);
+    expect(app.accessibility(field)?.name).toBe("Complaint");
+    expect(app.accessibility(`${field}:draft`)?.name).toBe("Draft with the assistant");
+    const texts = app.texts();
+    expect(texts.indexOf("Draft with the assistant")).toBeGreaterThan(texts.indexOf("Complaint"));
+  });
+
+  test("an empty or whitespace box asks nothing and says it needs words", async () => {
+    const app = await open(HARNESS, harnessOptions(draftField.messages as unknown[], DRAFT_WORDS));
+    const field = "id:synthetic.draft:complaint";
+    await app.press(`${field}:draft`);
+    expect(sentActions(app)).toEqual([]);
+    expect(app.texts()).toContain("Add a few words first");
+    await app.type(field, "   ");
+    await app.press(`${field}:draft`);
+    expect(sentActions(app)).toEqual([]);
+  });
+
+  test("a typed box asks agents.draft with the trimmed words, label and form submit", async () => {
+    const app = await open(HARNESS, harnessOptions(draftField.messages as unknown[], DRAFT_WORDS));
+    const field = "id:synthetic.draft:complaint";
+    await app.type(field, "  The boiler leaks  ");
+    await app.press(`${field}:draft`);
+    expect(sentActions(app)).toEqual([
+      {
+        name: "agents.draft",
+        sourceComponentId: "complaint",
+        context: {
+          ask: "The boiler leaks",
+          purpose: "Complaint",
+          for: "complaints.save",
+        },
+      },
+    ]);
+  });
+
+  test("outside a form the ask carries an empty for", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages("s_fld_draft_alone", [
+          { id: "root", component: "Card", children: ["complaint"] },
+          {
+            id: "complaint",
+            component: "Field",
+            field: "complaint",
+            input: "note",
+            label: "complaints.field.complaint",
+            draft: true,
+          },
+        ]),
+        DRAFT_WORDS,
+      ),
+    );
+    const field = "id:s_fld_draft_alone:complaint";
+    await app.type(field, "Fix the leak");
+    await app.press(`${field}:draft`);
+    expect(sentActions(app)).toEqual([
+      {
+        name: "agents.draft",
+        sourceComponentId: "complaint",
+        context: { ask: "Fix the leak", purpose: "Complaint", for: "" },
+      },
+    ]);
+  });
+
+  test("an answered text fills the draft and the form then sends it", async () => {
+    const app = await open(HARNESS, harnessOptions(draftField.messages as unknown[], DRAFT_WORDS));
+    const field = "id:synthetic.draft:complaint";
+    await app.type(field, "rough notes");
+    await app.press(`${field}:draft`);
+    await app.host.send("a2ui.answer", { text: "The boiler leaks in the cellar." });
+    expect(app.value(field)).toBe("The boiler leaks in the cellar.");
+    expect(app.texts()).toContain("Drafted");
+    await app.press("id:synthetic.draft:root:submit");
+    expect(sentActions(app)).toEqual([
+      {
+        name: "agents.draft",
+        sourceComponentId: "complaint",
+        context: { ask: "rough notes", purpose: "Complaint", for: "complaints.save" },
+      },
+      {
+        name: "complaints.save",
+        sourceComponentId: "root",
+        context: { complaint: "The boiler leaks in the cellar." },
+      },
+    ]);
+  });
+
+  test("a refusal shows its translated code and leaves the draft as typed", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(draftField.messages as unknown[], DRAFT_WORDS, {
+        refuseActions: ["agents.draft"],
+        answer: { code: "agents.draft_refused", params: { reason: "busy" } },
+      }),
+    );
+    const field = "id:synthetic.draft:complaint";
+    await app.type(field, "rough notes");
+    await app.press(`${field}:draft`);
+    expect(sentActions(app)).toEqual([]);
+    expect(refusedActions(app)).toHaveLength(1);
+    expect(app.value(field)).toBe("rough notes");
+    expect(app.texts()).toContain("Could not draft (busy)");
+  });
+
+  test("the button is disabled and relabelled while the ask waits", async () => {
+    const app = await open(HARNESS, harnessOptions(draftField.messages as unknown[], DRAFT_WORDS));
+    const field = "id:synthetic.draft:complaint";
+    await app.type(field, "rough notes");
+    await app.press(`${field}:draft`);
+    expect(app.accessibility(`${field}:draft`)?.name).toBe("Drafting…");
+    expect(app.texts()).toContain("Drafting…");
+    let refused = false;
+    try {
+      await app.press(`${field}:draft`);
+    } catch {
+      refused = true;
+    }
+    expect(refused).toBe(true);
+    expect(sentActions(app)).toHaveLength(1);
+    await app.host.send("a2ui.answer", { text: "Polished notes." });
+    expect(app.accessibility(`${field}:draft`)?.name).toBe("Draft with the assistant");
   });
 });

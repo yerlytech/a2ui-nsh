@@ -35,6 +35,7 @@ import {
   type A2uiComponentProps,
 } from "../../renderer/A2uiSurface";
 import type { A2uiComponentRenderer } from "../../renderer/registry";
+import { useLiveRegionAnnouncement } from "../../renderer/accessibility";
 import {
   FormDraftContext,
   createFormDraft,
@@ -47,6 +48,7 @@ import {
   safeFieldLinkHref,
   splitLinkedSentence,
 } from "./field_links";
+import { draftAsk, draftOutcome } from "./field_draft";
 import {
   SUGGEST_LIMIT,
   SUGGEST_PAUSE_MS,
@@ -113,6 +115,7 @@ export function createXlargeField(
     const valueKeyProp = props.bridge.prop("value");
     const showProp = props.bridge.prop("show");
     const suggestProp = props.bridge.prop("suggest");
+    const draftProp = props.bridge.prop("draft");
     const whenProp = props.bridge.prop("when");
 
     const name = computed(() => asText(fieldProp()));
@@ -392,6 +395,65 @@ export function createXlargeField(
       draft.set(name(), value);
     };
     cleanup(cancelSuggestionWait);
+
+    const drafting = computed(() => draftProp() === true);
+    const draftStatus = signal<string | undefined>(undefined);
+    const draftingBusy = signal(false);
+    let draftWaiting:
+      | { readonly before: Readonly<Record<string, unknown>> | null | undefined }
+      | undefined;
+
+    const showDraftStatus = (message: string): void => {
+      draftStatus.set(message);
+    };
+
+    const askDraft = async (): Promise<void> => {
+      if (draftingBusy()) {
+        return;
+      }
+      const request = draftAsk(current(), label(), draft.submit);
+      if (request === undefined) {
+        showDraftStatus(options.translate("agents.draft_needs_words"));
+        return;
+      }
+      const requested = { before: rawAnswer() };
+      draftWaiting = requested;
+      draftingBusy.set(true);
+      draftStatus.set(undefined);
+      const sent = await sendXlargeAction(props, "agents.draft", { ...request });
+      if (sent || draftWaiting !== requested) {
+        return;
+      }
+      draftWaiting = undefined;
+      draftingBusy.set(false);
+      const outcome = draftOutcome(rawAnswer(), true);
+      if (outcome !== undefined && outcome.kind === "refusal") {
+        showDraftStatus(messageText(outcome.code, outcome.params, options.translate));
+      }
+    };
+
+    effect(() => {
+      const answer = rawAnswer();
+      const requested = draftWaiting;
+      if (requested === undefined || answer == null || answer === requested.before) {
+        return;
+      }
+      draftWaiting = undefined;
+      draftingBusy.set(false);
+      const outcome = draftOutcome(answer, false);
+      if (outcome === undefined) {
+        return;
+      }
+      if (outcome.kind === "fill") {
+        draft.set(name(), outcome.text);
+        showDraftStatus(options.translate("agents.drafted"));
+        return;
+      }
+      showDraftStatus(messageText(outcome.code, outcome.params, options.translate));
+    });
+
+    const draftStatusA11y = computed(() => ({ live: "polite" as const }));
+    useLiveRegionAnnouncement(draftStatusA11y, () => draftStatus() ?? "", options.announce);
 
     const searchInput = computed<Record<string, unknown>>(() => {
       const raw = searchInputProp();
@@ -850,6 +912,36 @@ export function createXlargeField(
                     </Button>
                   )}
                 </Each>
+              </View>
+            </If>
+            <If when={drafting()}>
+              <View class="gap-1">
+                <Button
+                  testID={`${props.testId}:draft`}
+                  accessibilityLabel={
+                    draftingBusy()
+                      ? options.translate("agents.drafting")
+                      : options.translate("agents.action.draft")
+                  }
+                  disabled={draftingBusy()}
+                  class={BUTTON_CLASS.secondary}
+                  onPress={() => void askDraft()}
+                >
+                  <Text class={BUTTON_TEXT_CLASS.secondary}>
+                    {draftingBusy()
+                      ? options.translate("agents.drafting")
+                      : options.translate("agents.action.draft")}
+                  </Text>
+                </Button>
+                <If when={draftStatus() !== undefined}>
+                  <Text
+                    testID={`${props.testId}:draft:status`}
+                    accessibilityLiveRegion="polite"
+                    class="text-xs text-muted-foreground"
+                  >
+                    {draftStatus() ?? ""}
+                  </Text>
+                </If>
               </View>
             </If>
           </View>

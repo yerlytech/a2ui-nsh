@@ -158,11 +158,11 @@ export function createXlargeForm(
   options: ResolvedXlargeOptions,
 ): A2uiComponentRenderer {
   return function XlargeForm(props: A2uiComponentProps): JSX.Element {
-    const draft = createFormDraft();
+    const submitProp = props.bridge.prop("submit");
+    const draft = createFormDraft(unwrapOptionalString(submitProp()));
 
     const childrenProp = props.bridge.prop("children");
     const titleProp = props.bridge.prop("title");
-    const submitProp = props.bridge.prop("submit");
     const submitLabelProp = props.bridge.prop("submitLabel");
     const confirmProp = props.bridge.prop("confirm");
     const afterProp = props.bridge.prop("after");

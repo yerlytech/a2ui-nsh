@@ -24,19 +24,22 @@ export interface FormDraft {
   readonly values: Signal<Readonly<Record<string, unknown>>>;
   /** Field name → the message shown under a refused field. */
   readonly errors: Signal<Readonly<Record<string, string>>>;
+  /** The action the enclosing Form submits, when one is named. */
+  readonly submit?: string;
   /** Sets one field's value and clears its error. */
   set(name: string, value: unknown): void;
   /** Empties the draft and its errors (after a successful send). */
   reset(): void;
 }
 
-/** Creates an empty draft. */
-export function createFormDraft(): FormDraft {
+/** Creates an empty draft, sending the Form submit when one is named. */
+export function createFormDraft(submit?: string): FormDraft {
   const values = signal<Readonly<Record<string, unknown>>>({});
   const errors = signal<Readonly<Record<string, string>>>({});
   return {
     values,
     errors,
+    ...(submit !== undefined ? { submit } : {}),
     set(name, value) {
       values.update((prev) => ({ ...prev, [name]: value }));
       if (errors()[name] !== undefined) {
