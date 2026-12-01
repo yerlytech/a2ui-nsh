@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- xlarge `Table` follows `when`/`unless` for its rows, board, search box and More button, and opens search with `searchText`, following server updates until the person types.
 - xlarge `Form` sends the record's `version` read at submit time (a literal as it is; absent or null adds nothing) and follows `when`/`unless` for the whole form, dialog opener included.
 - xlarge `Button` and `Detail` follow `when`/`unless`, and `QrCode` follows `when`, so guarded components appear and disappear with their bound data and hidden buttons cannot be pressed.
 - xlarge `Field` follows `when`, dropping a hidden field's draft value, and `Metric` draws a Basic Catalog `icon` decoratively beside its label.
