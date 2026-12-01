@@ -10,16 +10,20 @@
  * value that holds nothing reads as a dash.
  *
  * Where the screen names `update`, a row with `edit` is corrected in place,
- * as xlarge's client does (spec 009; there is no edit button): pressing the
- * value opens a box holding it; save sends the A2UI 1.0 event
+ * as xlarge does (spec 009; there is no edit button): pressing the value opens
+ * that row as a bare `Field` (the same control a Form would draw: text, note,
+ * number, date, choice, record, flag), holding a local draft of the record
+ * value under `edit.field`, with its own `checks` (a failed `required`
+ * shows its error and sends nothing) and `example`. Save sends the A2UI 1.0
+ * event
  * `{ name: update, context: { id, version?, [edit.field ?? field]: value } }`
  * (`detailEditContext`; an emptied box sends `null`), and a value left as it
- * was sends nothing. Cancel puts it back. `when` and `unless` (data bindings)
- * hide it as `guardShown` says.
+ * was sends nothing. Cancel puts it back.
+ * `when` and `unless` (data bindings) hide it as `guardShown` says.
  */
 
-import { Text, View, computed, signal, type JSX, type KeyboardType } from "nsh";
-import { Button, Input } from "nsh/base";
+import { Text, View, computed, signal, type JSX, type Signal } from "nsh";
+import { Button } from "nsh/base";
 import {
   unwrapBinding,
   unwrapOptionalString,
@@ -28,32 +32,97 @@ import {
 import type { A2uiComponentRenderer } from "../../renderer/registry";
 import { BUTTON_CLASS, BUTTON_TEXT_CLASS, sendXlargeAction } from "./ask";
 import { toneColor } from "./Chart";
-import { readGuard, type ResolvedXlargeOptions } from "./context";
+import {
+  FormDraftContext,
+  createFormDraft,
+  readGuard,
+  type FormDraft,
+  type ResolvedXlargeOptions,
+} from "./context";
+import { createXlargeField } from "./Field";
 import {
   detailEditContext,
   detailEntries,
   fieldControl,
   guardShown,
+  missingRequired,
   sameValue,
   type DetailEntry,
 } from "./model";
 
-function asText(value: unknown): string {
-  return value === null || value === undefined ? "" : String(value);
-}
-
-function keyboardFor(input: string): KeyboardType {
-  const control = fieldControl(input);
-  return control === "number" ? "decimal-pad" : control === "email" ? "email-address" : "default";
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function toneStyle(tone: DetailEntry["tone"]): { readonly color?: string } {
   return tone !== undefined ? { color: toneColor(tone) } : {};
 }
 
+/** The raw `rows` entry `entry` names, for the props `edit` carries beyond `field`/`input`. */
+function rawRowFor(
+  rows: unknown,
+  entry: DetailEntry,
+): Record<string, unknown> | undefined {
+  if (!Array.isArray(rows)) {
+    return undefined;
+  }
+  for (const row of rows) {
+    if (isRecord(row) && row["field"] === entry.field) {
+      return row;
+    }
+  }
+  return undefined;
+}
+
+/** The `edit` object of a raw row, or none when it is not an object. */
+function rawEditOf(row: Record<string, unknown> | undefined): Record<string, unknown> {
+  return row !== undefined && isRecord(row["edit"]) ? row["edit"] : {};
+}
+
+/**
+ * A bridge over the fixed props of one in-place `Field`: the Field reads its
+ * properties through `prop(key)` exactly as it does under a `Form`.
+ */
+function fieldBridge(
+  source: Readonly<Record<string, unknown>>,
+): A2uiComponentProps["bridge"] {
+  const held = new Map<string, Signal<unknown>>();
+  return {
+    prop<V>(key: string) {
+      let value = held.get(key);
+      if (value === undefined) {
+        value = signal<unknown>(source[key]);
+        held.set(key, value);
+      }
+      return value as unknown as () => V;
+    },
+  } as unknown as A2uiComponentProps["bridge"];
+}
+
+/** Whether a picker edit names options or rows the Field can offer. */
+function offersChoices(spec: Readonly<Record<string, unknown>>): boolean {
+  if (Array.isArray(spec["options"]) && spec["options"].length > 0) {
+    return true;
+  }
+  if (spec["optionsAt"] !== undefined) {
+    return true;
+  }
+  const from = spec["from"];
+  return typeof from === "string" && from.length > 0;
+}
+
+/** The one Detail row being corrected, its local draft, and the Field it draws. */
+interface OpenEdit {
+  readonly entry: DetailEntry;
+  readonly draft: FormDraft;
+  readonly spec: Readonly<Record<string, unknown>>;
+  readonly bridge: A2uiComponentProps["bridge"];
+}
+
 export function createXlargeDetail(
   options: ResolvedXlargeOptions,
 ): A2uiComponentRenderer {
+  const FieldView = createXlargeField(options);
   return function XlargeDetail(props: A2uiComponentProps): JSX.Element {
     const recordProp = props.bridge.prop("record");
     const rowsProp = props.bridge.prop("rows");
@@ -76,8 +145,7 @@ export function createXlargeDetail(
     );
 
     // The one row being corrected, and what its box holds.
-    const editing = signal<string | null>(null);
-    const typed = signal("");
+    const openEdit = signal<OpenEdit | null>(null);
     const sending = signal(false);
 
     const held = (entry: DetailEntry): unknown => {
@@ -88,17 +156,65 @@ export function createXlargeDetail(
     };
 
     const begin = (entry: DetailEntry): void => {
-      typed.set(asText(held(entry)));
-      editing.set(entry.field);
-    };
-
-    const save = async (entry: DetailEntry): Promise<void> => {
-      const action = update();
-      if (action === undefined || entry.edit === undefined || sending()) {
+      if (entry.edit === undefined) {
         return;
       }
-      if (sameValue(typed(), held(entry))) {
-        editing.set(null);
+      const row = rawRowFor(unwrapBinding(rowsProp()), entry);
+      const label =
+        row !== undefined && typeof row["label"] === "string"
+          ? row["label"]
+          : entry.label;
+      const spec: Record<string, unknown> = {
+        ...rawEditOf(row),
+        field: entry.edit.field,
+        label,
+        bare: true,
+      };
+      // A picker with nothing to pick keeps the text box it had before.
+      const control = fieldControl(spec["input"]);
+      if (
+        (control === "select" || control === "records") &&
+        !offersChoices(spec)
+      ) {
+        spec["input"] = "text";
+      }
+      const draft = createFormDraft();
+      draft.set(entry.edit.field, held(entry));
+      openEdit.set({ entry, draft, spec, bridge: fieldBridge(spec) });
+    };
+
+    const save = async (): Promise<void> => {
+      const action = update();
+      const open = openEdit();
+      if (
+        action === undefined ||
+        open === null ||
+        open.entry.edit === undefined ||
+        sending()
+      ) {
+        return;
+      }
+      const name = open.entry.edit.field;
+      const checks = open.spec["checks"];
+      const missing = missingRequired(
+        [
+          {
+            name,
+            required: Array.isArray(checks) && checks.includes("required"),
+            fallback: unwrapBinding(open.spec["default"]),
+            flag: fieldControl(open.spec["input"]) === "flag",
+          },
+        ],
+        open.draft.values(),
+      );
+      if (missing.length > 0) {
+        open.draft.errors.set({ [name]: options.requiredMessage });
+        return;
+      }
+      open.draft.errors.set({});
+      const value = open.draft.values()[name];
+      if (sameValue(value, held(open.entry))) {
+        openEdit.set(null);
         return;
       }
       sending.set(true);
@@ -106,10 +222,10 @@ export function createXlargeDetail(
         const sent = await sendXlargeAction(
           props,
           action,
-          detailEditContext(record(), entry.edit.field, typed()),
+          detailEditContext(record(), name, value),
         );
         if (sent) {
-          editing.set(null);
+          openEdit.set(null);
         }
       } finally {
         sending.set(false);
@@ -120,88 +236,97 @@ export function createXlargeDetail(
       <If when={shown()}>
         <View testID={props.testId} class="gap-2">
           <Each of={entries()} key={(entry) => entry.field}>
-            {(entry) => (
-              <View
-                testID={`${props.testId}:row:${entry().field}`}
-                class="flex-row flex-wrap gap-x-4 gap-y-1 border-b border-border py-2"
-                accessibilityLabel={`${entry().label}: ${entry().text}`}
-              >
-                <Text class="w-40 text-sm text-muted-foreground">{entry().label}</Text>
-                <If
-                  when={entry().edit !== undefined}
-                  else={
-                    <Text
-                      testID={`${props.testId}:value:${entry().field}`}
-                      class="min-w-0 flex-1 text-sm text-foreground"
-                      style={{
-                        numberOfLines: 1,
-                        textOverflow: "ellipsis",
-                        ...toneStyle(entry().tone),
-                      }}
-                    >
-                      {entry().text === "" ? "—" : entry().text}
-                    </Text>
-                  }
+            {(entry) => {
+              const open = computed(() => {
+                const current = openEdit();
+                return current !== null && current.entry.field === entry().field
+                  ? current
+                  : null;
+              });
+              return (
+                <View
+                  testID={`${props.testId}:row:${entry().field}`}
+                  class="flex-row flex-wrap gap-x-4 gap-y-1 border-b border-border py-2"
+                  accessibilityLabel={`${entry().label}: ${entry().text}`}
                 >
+                  <Text class="w-40 text-sm text-muted-foreground">{entry().label}</Text>
                   <If
-                    when={editing() === entry().field}
+                    when={entry().edit !== undefined}
                     else={
-                      <Button
+                      <Text
                         testID={`${props.testId}:value:${entry().field}`}
-                        accessibilityLabel={`${entry().label}: ${entry().text}`}
-                        class="min-h-[44px] min-w-0 flex-1 flex-row items-center rounded-(--radius) px-2 hover:bg-muted focus-visible:outline-2"
-                        onPress={() => begin(entry())}
+                        class="min-w-0 flex-1 text-sm text-foreground"
+                        style={{
+                          numberOfLines: 1,
+                          textOverflow: "ellipsis",
+                          ...toneStyle(entry().tone),
+                        }}
                       >
-                        <Text
-                          class="text-sm text-foreground"
-                          style={{
-                            numberOfLines: 1,
-                            textOverflow: "ellipsis",
-                            ...toneStyle(entry().tone),
-                          }}
-                        >
-                          {entry().text === "" ? "—" : entry().text}
-                        </Text>
-                      </Button>
+                        {entry().text === "" ? "—" : entry().text}
+                      </Text>
                     }
                   >
-                    <View class="min-w-0 flex-1 gap-2">
-                      <Input
-                        testID={`${props.testId}:edit:${entry().field}`}
-                        value={typed()}
-                        multiline={fieldControl(entry().edit?.input) === "multiline"}
-                        keyboardType={keyboardFor(entry().edit?.input ?? "text")}
-                        accessibilityLabel={entry().label}
-                        class="min-h-[44px] w-full rounded-(--radius) border border-input bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus-visible:outline-2"
-                        onChange={(event) => typed.set(event.value)}
-                      />
-                      <View class="flex-row flex-wrap gap-2">
+                    <If
+                      when={open() !== null}
+                      else={
                         <Button
-                          testID={`${props.testId}:save:${entry().field}`}
-                          accessibilityLabel={options.translate("action.save")}
-                          disabled={sending()}
-                          class={BUTTON_CLASS.primary}
-                          onPress={() => {
-                            void save(entry());
-                          }}
+                          testID={`${props.testId}:value:${entry().field}`}
+                          accessibilityLabel={`${entry().label}: ${entry().text}`}
+                          class="min-h-[44px] min-w-0 flex-1 flex-row items-center rounded-(--radius) px-2 hover:bg-muted focus-visible:outline-2"
+                          onPress={() => begin(entry())}
                         >
-                          <Text class={BUTTON_TEXT_CLASS.primary}>{options.translate("action.save")}</Text>
+                          <Text
+                            class="text-sm text-foreground"
+                            style={{
+                              numberOfLines: 1,
+                              textOverflow: "ellipsis",
+                              ...toneStyle(entry().tone),
+                            }}
+                          >
+                            {entry().text === "" ? "—" : entry().text}
+                          </Text>
                         </Button>
-                        <Button
-                          testID={`${props.testId}:cancel:${entry().field}`}
-                          accessibilityLabel={options.cancelLabel}
-                          disabled={sending()}
-                          class={BUTTON_CLASS.secondary}
-                          onPress={() => editing.set(null)}
-                        >
-                          <Text class={BUTTON_TEXT_CLASS.secondary}>{options.cancelLabel}</Text>
-                        </Button>
+                      }
+                    >
+                      <View class="min-w-0 flex-1 gap-2">
+                        <FormDraftContext.Provider value={open()?.draft}>
+                          <FieldView
+                            node={props.node}
+                            bridge={open()!.bridge}
+                            store={props.store}
+                            renderNode={props.renderNode}
+                            testId={`${props.testId}:edit:${entry().field}`}
+                            onAccessibilitySnapshot={props.onAccessibilitySnapshot}
+                          />
+                        </FormDraftContext.Provider>
+                        <View class="flex-row flex-wrap gap-2">
+                          <Button
+                            testID={`${props.testId}:save:${entry().field}`}
+                            accessibilityLabel={options.translate("action.save")}
+                            disabled={sending()}
+                            class={BUTTON_CLASS.primary}
+                            onPress={() => {
+                              void save();
+                            }}
+                          >
+                            <Text class={BUTTON_TEXT_CLASS.primary}>{options.translate("action.save")}</Text>
+                          </Button>
+                          <Button
+                            testID={`${props.testId}:cancel:${entry().field}`}
+                            accessibilityLabel={options.cancelLabel}
+                            disabled={sending()}
+                            class={BUTTON_CLASS.secondary}
+                            onPress={() => openEdit.set(null)}
+                          >
+                            <Text class={BUTTON_TEXT_CLASS.secondary}>{options.cancelLabel}</Text>
+                          </Button>
+                        </View>
                       </View>
-                    </View>
+                    </If>
                   </If>
-                </If>
-              </View>
-            )}
+                </View>
+              );
+            }}
           </Each>
         </View>
       </If>

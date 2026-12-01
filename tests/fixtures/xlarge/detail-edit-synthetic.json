@@ -1,0 +1,62 @@
+{
+  "source": "synthetic, in the shape of xlarge asset.toml detail rows",
+  "messages": [
+    {
+      "version": "1.0",
+      "createSurface": { "surfaceId": "synthetic.detail_edit", "catalogId": "tech.yerly.xlarge/v1" }
+    },
+    {
+      "version": "1.0",
+      "updateComponents": {
+        "surfaceId": "synthetic.detail_edit",
+        "components": [
+          {
+            "id": "root",
+            "component": "Detail",
+            "record": { "@path": "/asset" },
+            "rows": [
+              { "field": "active", "label": "asset.field.active", "edit": { "input": "flag" } },
+              { "field": "archived", "label": "asset.field.archived", "edit": { "input": "flag" } },
+              {
+                "field": "owner",
+                "label": "asset.field.owner",
+                "edit": { "input": "record", "field": "owner_id", "from": "users.list", "value": "id", "show": "name" }
+              },
+              { "field": "bought", "label": "asset.field.bought", "format": "date", "edit": { "input": "date" } },
+              { "field": "amount", "label": "asset.field.amount", "format": "decimal", "edit": { "input": "decimal" } },
+              { "field": "note", "label": "asset.field.note", "edit": { "input": "note" } },
+              { "field": "serial", "label": "asset.field.serial", "edit": { "input": "text", "checks": ["required"] } }
+            ],
+            "skipEmpty": true,
+            "update": "asset.update"
+          }
+        ]
+      }
+    },
+    {
+      "version": "1.0",
+      "updateDataModel": {
+        "surfaceId": "synthetic.detail_edit",
+        "path": "/",
+        "value": {
+          "asset": {
+            "id": "asset-1",
+            "version": 7,
+            "active": false,
+            "archived": true,
+            "owner": "Ada",
+            "owner_id": "u1",
+            "bought": "2026-01-05T00:00:00Z",
+            "amount": "1200.50",
+            "note": "",
+            "serial": "SN-1"
+          },
+          "users.list": [
+            { "id": "u1", "name": "Ada" },
+            { "id": "u2", "name": "Grace" }
+          ]
+        }
+      }
+    }
+  ]
+}
