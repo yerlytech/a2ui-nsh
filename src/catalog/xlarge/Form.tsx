@@ -27,6 +27,13 @@
  * submit adds its non-empty cells as `cells`. A product change clears the grid
  * and its quantities. A refusal says `matrix.failed`.
  *
+ * With `variantChoices` (xlarge spec 187), a non-empty `variantField` draft
+ * value (default `product`) asks that action with `{ code }` after 250 ms; an
+ * answer that is not `direct: true` offers its `variants` rows under
+ * `variantLabel` with `variantPrompt`, a refusal named by `variantError` offers
+ * its `params.choices`, and submit sends a picked variant code under
+ * `variantField`. A new code clears the pick and cancels the earlier ask.
+ *
  * With `answer` (a string key), when the host's answer holds a non-empty
  * string under it, the form shows `action.answer_once` and that value once,
  * below the fields, as xlarge does. A `/` path is made absolute with the
@@ -37,9 +44,11 @@
  * data binding is read at submit time, a literal goes as it is, and an absent
  * or null one adds nothing (`actionContext`). The whole form, dialog opener
  * included, follows `when` and `unless` as `guardShown` says.
+ * A dialog opener draws `icon` (a Basic Catalog icon name; others draw none)
+ * and `variant: "primary"` as the primary button.
  */
 
-import { Text, View, cleanup, computed, effect, signal, type JSX } from "nsh";
+import { Canvas, Path2D, Text, View, cleanup, computed, effect, signal, token, type JSX } from "nsh";
 import { Button, Input } from "nsh/base";
 import {
   isComponentNode,
@@ -51,8 +60,16 @@ import {
   type A2uiComponentProps,
 } from "../../renderer/A2uiSurface";
 import type { A2uiComponentRenderer } from "../../renderer/registry";
+import { BASIC_ICON_PATHS } from "../basic/icon_paths";
 import { extractChildNodes } from "../basic/layout_helpers";
-import { AskPanel, sendXlargeAction, sendXlargeActionWithAfter } from "./ask";
+import {
+  AskPanel,
+  BUTTON_CLASS,
+  BUTTON_FOREGROUND,
+  BUTTON_TEXT_CLASS,
+  sendXlargeAction,
+  sendXlargeActionWithAfter,
+} from "./ask";
 import {
   FormDraftContext,
   createFormDraft,
@@ -65,13 +82,21 @@ import {
   SUGGEST_PAUSE_MS,
   actionContext,
   askStep,
+  buttonVariant,
   guardShown,
   heldValues,
   missingRequired,
   onceContext,
   onceKey,
+  type ButtonVariant,
   type FieldSpec,
 } from "./model";
+import {
+  applyVariantPick,
+  variantAnswer,
+  variantRefusalChoices,
+  type VariantChoice,
+} from "./variants";
 
 /** The `Field`s drawn under `node`, depth first, not crossing a nested `Form`. */
 export function collectFieldSpecs(node: ComponentNode): readonly FieldSpec[] {
@@ -125,6 +150,10 @@ const PRIMARY_BUTTON =
 const SECONDARY_BUTTON =
   "min-h-[44px] flex-row items-center justify-center rounded-(--radius) border border-border bg-secondary px-4 py-2 hover:bg-muted active:opacity-80 disabled:opacity-50 focus-visible:outline-2";
 
+const ICON_SIZE = 18;
+const ICON_VIEWBOX = 24;
+const VARIANT_PAUSE_MS = 250;
+
 export function createXlargeForm(
   options: ResolvedXlargeOptions,
 ): A2uiComponentRenderer {
@@ -146,6 +175,13 @@ export function createXlargeForm(
     const matrixProp = props.bridge.prop("matrix");
     const matrixFieldProp = props.bridge.prop("matrixField");
     const answerProp = props.bridge.prop("answer");
+    const iconProp = props.bridge.prop("icon");
+    const variantProp = props.bridge.prop("variant");
+    const variantChoicesProp = props.bridge.prop("variantChoices");
+    const variantFieldProp = props.bridge.prop("variantField");
+    const variantLabelProp = props.bridge.prop("variantLabel");
+    const variantPromptProp = props.bridge.prop("variantPrompt");
+    const variantErrorProp = props.bridge.prop("variantError");
 
     const children = computed(() => extractChildNodes(childrenProp()));
     const shown = computed(() => guardShown(readGuard(whenProp()), readGuard(unlessProp())));
@@ -174,6 +210,26 @@ export function createXlargeForm(
     const shownAnswer = computed(() =>
       formAnswerText(rawAnswer(), answerKey(), options.serverOrigin),
     );
+    const openerVariant = computed<ButtonVariant>(() => {
+      const raw = unwrapOptionalString(variantProp());
+      return raw === undefined ? "primary" : buttonVariant(raw);
+    });
+    const openerIcon = computed(() => {
+      const name = unwrapOptionalString(iconProp());
+      return name !== undefined ? BASIC_ICON_PATHS[name] : undefined;
+    });
+    const variantAction = computed(() => unwrapOptionalString(variantChoicesProp()));
+    const variantField = computed(
+      () => unwrapOptionalString(variantFieldProp()) ?? "product",
+    );
+    const translated = (value: unknown): string | undefined => {
+      const code = unwrapOptionalString(value);
+      return code !== undefined ? options.translate(code) : undefined;
+    };
+    const variantLabel = computed(() => translated(variantLabelProp()));
+    const variantPrompt = computed(() => translated(variantPromptProp()));
+    const variantError = computed(() => unwrapOptionalString(variantErrorProp()));
+    const variantCode = computed(() => draftText(draft.values()[variantField()]));
     const grid = signal<MatrixGrid | undefined>(undefined);
     const quantities = signal<MatrixQuantities>({});
     const matrixFailed = signal(false);
@@ -226,6 +282,75 @@ export function createXlargeForm(
     });
     cleanup(cancelMatrixWait);
 
+    const offeredVariants = signal<readonly VariantChoice[] | undefined>(undefined);
+    const pickedVariant = signal<VariantChoice | undefined>(undefined);
+    let variantTimer: unknown;
+    let variantWaiting:
+      | {
+          readonly before: Readonly<Record<string, unknown>> | null | undefined;
+          readonly code: string;
+        }
+      | undefined;
+
+    const cancelVariantWait = (): void => {
+      if (variantTimer !== undefined) {
+        options.timers.clearTimeout(variantTimer);
+        variantTimer = undefined;
+      }
+      variantWaiting = undefined;
+    };
+
+    effect(() => {
+      const action = variantAction();
+      const code = variantCode().trim();
+      cancelVariantWait();
+      offeredVariants.set(undefined);
+      pickedVariant.set(undefined);
+      if (action === undefined || code === "") {
+        return;
+      }
+      variantTimer = options.timers.setTimeout(() => {
+        variantTimer = undefined;
+        const requested = { before: rawAnswer(), code };
+        variantWaiting = requested;
+        void (async () => {
+          const sent = await sendXlargeAction(props, action, { code });
+          if (variantWaiting !== requested) {
+            return;
+          }
+          if (sent) {
+            return;
+          }
+          variantWaiting = undefined;
+          const rows = variantRefusalChoices(rawAnswer(), variantError());
+          if (rows !== undefined && rows.length > 0) {
+            offeredVariants.set(rows);
+          }
+        })();
+      }, VARIANT_PAUSE_MS);
+    });
+
+    effect(() => {
+      const answer = rawAnswer();
+      const requested = variantWaiting;
+      if (requested === undefined || answer == null || answer === requested.before) {
+        return;
+      }
+      variantWaiting = undefined;
+      const parsed = variantAnswer(answer);
+      if (parsed === undefined || parsed.direct || parsed.rows.length === 0) {
+        offeredVariants.set(undefined);
+        return;
+      }
+      offeredVariants.set(parsed.rows);
+    });
+    cleanup(cancelVariantWait);
+
+    const pickVariant = (choice: VariantChoice): void => {
+      pickedVariant.set(choice);
+      offeredVariants.set(undefined);
+    };
+
     const setQuantity = (rowId: string, columnId: string, value: string): void => {
       quantities.update((prev) => ({
         ...prev,
@@ -256,7 +381,10 @@ export function createXlargeForm(
         return;
       }
       const fields = collectFieldSpecs(props.node);
-      const held = heldValues(fields, draft.values());
+      const held = heldValues(
+        fields,
+        applyVariantPick(draft.values(), variantField(), pickedVariant()),
+      );
       const read = (path: string): unknown =>
         props.store.dataSignal(path, props.node.dataPath)();
       const version = actionContext(
@@ -348,6 +476,15 @@ export function createXlargeForm(
       }
     };
 
+    const openerClass = computed(() => {
+      const base = openerVariant() === "primary"
+        ? PRIMARY_BUTTON
+        : openerVariant() === "danger"
+          ? BUTTON_CLASS.danger
+          : SECONDARY_BUTTON;
+      return openerIcon() === undefined ? base : `${base} gap-2`;
+    });
+
     return (
       <If when={shown()}>
         <View testID={props.testId} class="gap-3">
@@ -355,10 +492,31 @@ export function createXlargeForm(
             <Button
               testID={`${props.testId}:open`}
               accessibilityLabel={title() ?? submitLabel()}
-              class={PRIMARY_BUTTON}
+              class={openerClass()}
               onPress={() => open.set(true)}
             >
-              <Text class="text-sm font-medium text-primary-foreground">
+              <If when={openerIcon() !== undefined}>
+                <Canvas
+                  testID={`${props.testId}:open:icon`}
+                  style={{ width: ICON_SIZE, height: ICON_SIZE }}
+                  accessibilityElementsHidden={true}
+                  importantForAccessibility="no-hide-descendants"
+                  draw={(cx, size) => {
+                    const data = openerIcon();
+                    if (data === undefined) {
+                      return;
+                    }
+                    const width = size.width > 0 ? size.width : ICON_SIZE;
+                    const height = size.height > 0 ? size.height : ICON_SIZE;
+                    cx.save();
+                    cx.scale(width / ICON_VIEWBOX, height / ICON_VIEWBOX);
+                    cx.fillStyle = token(BUTTON_FOREGROUND[openerVariant()]);
+                    cx.fill(new Path2D(data), "evenodd");
+                    cx.restore();
+                  }}
+                />
+              </If>
+              <Text class={BUTTON_TEXT_CLASS[openerVariant()]}>
                 {title() ?? submitLabel()}
               </Text>
             </Button>
@@ -431,6 +589,32 @@ export function createXlargeForm(
                 <Text testID={`${props.testId}:matrix:failed`} class="text-sm text-destructive">
                   {options.translate("matrix.failed")}
                 </Text>
+              </If>
+              <If when={offeredVariants() !== undefined}>
+                <View
+                  testID={`${props.testId}:variants`}
+                  role="group"
+                  accessibilityLabel={variantLabel() ?? variantPrompt() ?? ""}
+                  class="gap-1 rounded-(--radius) border border-border bg-card p-1"
+                >
+                  <If when={variantPrompt() !== undefined}>
+                    <Text testID={`${props.testId}:variants:prompt`} class="px-2 pt-1 text-xs text-muted-foreground">
+                      {variantPrompt() ?? ""}
+                    </Text>
+                  </If>
+                  <Each of={offeredVariants() ?? []} key={(choice) => choice.code}>
+                    {(choice) => (
+                      <Button
+                        testID={`${props.testId}:variants:option:${choice().code}`}
+                        accessibilityLabel={choice().label}
+                        class="min-h-[44px] justify-center rounded px-2 hover:bg-muted focus-visible:outline-2"
+                        onPress={() => pickVariant(choice())}
+                      >
+                        <Text class="text-sm text-foreground">{choice().label}</Text>
+                      </Button>
+                    )}
+                  </Each>
+                </View>
               </If>
               <If when={shownAnswer() !== undefined}>
                 <View testID={`${props.testId}:answer`} class="gap-1">

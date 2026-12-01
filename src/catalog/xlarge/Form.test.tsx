@@ -1,5 +1,7 @@
+import { token } from "nsh";
 import { describe, expect, open, test } from "nsh/test";
 import portalLink from "../../../tests/fixtures/xlarge-portal-link-synthetic.json";
+import tillVariants from "../../../tests/fixtures/xlarge-till-variants-synthetic.json";
 import {
   HARNESS,
   harnessOptions,
@@ -674,5 +676,206 @@ describe("xlarge catalog Form once", () => {
     await app.host.send("a2ui.answer", { portal: "/invite/kept" });
     expect(app.shows("id:s_form_answer_dialog:root:answer")).toBe(true);
     expect(app.value("id:s_form_answer_dialog:root:answer:value")).toBe("/invite/kept");
+  });
+});
+
+describe("xlarge catalog Form variants", () => {
+  const MANUAL = { manualTimers: true };
+  const SURFACE = "synthetic.till_variants";
+  const PRODUCT = `id:${SURFACE}:product`;
+  const QTY = `id:${SURFACE}:qty`;
+  const SUBMIT = `id:${SURFACE}:root:submit`;
+  const PICKER = `id:${SURFACE}:root:variants`;
+  const option = (code: string): string => `${PICKER}:option:${code}`;
+  const RED = { code: "P-1-R", label: "Red" };
+  const BLUE = { code: "P-1-B", label: "Blue" };
+
+  function tillApp(extra: Record<string, unknown> = {}) {
+    return open(
+      HARNESS,
+      harnessOptions(tillVariants.messages, tillVariants.translations, {
+        ...MANUAL,
+        ...extra,
+      }),
+    );
+  }
+
+  test("without variantChoices no picker appears and submit sends as before", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages("s_variant_off", [
+          { id: "root", component: "Form", submit: "save", submitLabel: "Save", children: ["product"] },
+          { id: "product", component: "Field", field: "product", input: "text", label: "till.field.product" },
+        ]),
+        tillVariants.translations,
+        MANUAL,
+      ),
+    );
+    await app.type("id:s_variant_off:product", "P-1");
+    await app.host.send("a2ui.advance", 250);
+    expect(app.shows("id:s_variant_off:root:variants")).toBe(false);
+    expect(sentActions(app)).toEqual([]);
+    await app.press("id:s_variant_off:root:submit");
+    expect(sentActions(app)).toEqual([
+      { name: "save", sourceComponentId: "root", context: { product: "P-1" } },
+    ]);
+  });
+
+  test("a typed code asks the action once with { code } after the 250 ms pause", async () => {
+    const app = await tillApp();
+    await app.type(PRODUCT, "P-1");
+    await app.host.send("a2ui.advance", 249);
+    expect(sentActions(app)).toEqual([]);
+    await app.host.send("a2ui.advance", 1);
+    expect(sentActions(app)).toEqual([
+      { name: "till.variants", sourceComponentId: "root", context: { code: "P-1" } },
+    ]);
+    await app.host.send("a2ui.advance", 5000);
+    expect(sentActions(app).length).toBe(1);
+  });
+
+  test("a newer code cancels the earlier ask and only the new code is sent", async () => {
+    const app = await tillApp();
+    await app.type(PRODUCT, "P-1");
+    await app.host.send("a2ui.advance", 200);
+    await app.clear(PRODUCT);
+    await app.type(PRODUCT, "P-2");
+    await app.host.send("a2ui.advance", 249);
+    expect(sentActions(app)).toEqual([]);
+    await app.host.send("a2ui.advance", 1);
+    expect(sentActions(app)).toEqual([
+      { name: "till.variants", sourceComponentId: "root", context: { code: "P-2" } },
+    ]);
+  });
+
+  test("direct true draws no picker and submit keeps the typed code", async () => {
+    const app = await tillApp();
+    await app.type(PRODUCT, "P-1");
+    await app.host.send("a2ui.advance", 250);
+    await app.host.send("a2ui.answer", { direct: true });
+    expect(app.shows(PICKER)).toBe(false);
+    await app.press(SUBMIT);
+    expect(sentActions(app)).toEqual([
+      { name: "till.variants", sourceComponentId: "root", context: { code: "P-1" } },
+      { name: "till.add_line", sourceComponentId: "root", context: { product: "P-1" } },
+    ]);
+  });
+
+  test("offered rows are named under the translated label and can be picked", async () => {
+    const app = await tillApp();
+    await app.type(PRODUCT, "P-1");
+    await app.host.send("a2ui.advance", 250);
+    await app.host.send("a2ui.answer", { variants: [RED, BLUE] });
+    expect(app.shows(PICKER)).toBe(true);
+    expect(app.accessibility(PICKER)?.name).toBe("Variant");
+    expect(app.texts()).toContain("Pick the variant to sell");
+    expect(app.accessibility(option(RED.code))?.name).toBe("Red");
+    expect(app.accessibility(option(BLUE.code))?.name).toBe("Blue");
+    await app.press(option(BLUE.code));
+    expect(app.shows(PICKER)).toBe(false);
+  });
+
+  test("a picked variant code is sent under variantField and other values stay", async () => {
+    const app = await tillApp();
+    await app.type(PRODUCT, "P-1");
+    await app.host.send("a2ui.advance", 250);
+    await app.host.send("a2ui.answer", { variants: [RED, BLUE] });
+    await app.press(option(RED.code));
+    await app.type(QTY, "2");
+    await app.press(SUBMIT);
+    expect(sentActions(app)).toEqual([
+      { name: "till.variants", sourceComponentId: "root", context: { code: "P-1" } },
+      { name: "till.add_line", sourceComponentId: "root", context: { product: "P-1-R", qty: "2" } },
+    ]);
+  });
+
+  test("a refusal with the variantError code and a choices list opens the picker", async () => {
+    const app = await tillApp({
+      refuseActions: ["till.variants"],
+      answer: { code: "till.variant_needed", params: { choices: [RED, BLUE] } },
+    });
+    await app.type(PRODUCT, "P-1");
+    await app.host.send("a2ui.advance", 250);
+    expect(app.shows(PICKER)).toBe(true);
+    expect(app.accessibility(option(RED.code))?.name).toBe("Red");
+  });
+
+  test("a refusal whose choices are JSON text opens the picker too", async () => {
+    const app = await tillApp({
+      refuseActions: ["till.variants"],
+      answer: {
+        code: "till.variant_needed",
+        params: { choices: JSON.stringify([BLUE]) },
+      },
+    });
+    await app.type(PRODUCT, "P-1");
+    await app.host.send("a2ui.advance", 250);
+    expect(app.shows(PICKER)).toBe(true);
+    expect(app.accessibility(option(BLUE.code))?.name).toBe("Blue");
+  });
+
+  test("malformed rows are dropped from an answer", async () => {
+    const app = await tillApp();
+    await app.type(PRODUCT, "P-1");
+    await app.host.send("a2ui.advance", 250);
+    await app.host.send("a2ui.answer", {
+      variants: [
+        RED,
+        { code: "", label: "No code" },
+        { code: "P-1-X" },
+        "not a row",
+      ],
+    });
+    expect(app.shows(PICKER)).toBe(true);
+    expect(app.count(option(RED.code))).toBe(1);
+    expect(app.shows(option("P-1-X"))).toBe(false);
+    expect(app.texts()).not.toContain("No code");
+  });
+
+  test("a dialog opener draws its icon and the primary label colour", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages("s_form_opener", [
+          {
+            id: "root",
+            component: "Form",
+            dialog: true,
+            title: "act.add",
+            icon: "add",
+            variant: "primary",
+            submit: "add",
+          },
+        ]),
+        WORDS,
+      ),
+    );
+    const openId = "id:s_form_opener:root:open";
+    expect(app.shows(`${openId}:icon`)).toBe(true);
+    expect(app.spanStyle(`${openId} >> text:Add a deal`).color).toBe(
+      token("primary-foreground"),
+    );
+  });
+
+  test("an unknown dialog opener icon draws no icon", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages("s_form_opener_unknown", [
+          {
+            id: "root",
+            component: "Form",
+            dialog: true,
+            title: "act.add",
+            icon: "not-a-basic-icon",
+            submit: "add",
+          },
+        ]),
+        WORDS,
+      ),
+    );
+    expect(app.shows("id:s_form_opener_unknown:root:open:icon")).toBe(false);
+    expect(app.shows("id:s_form_opener_unknown:root:open")).toBe(true);
   });
 });

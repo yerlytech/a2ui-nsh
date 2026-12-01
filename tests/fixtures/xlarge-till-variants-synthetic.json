@@ -1,0 +1,55 @@
+{
+  "source": "synthetic, no captured xlarge till screen uses variantChoices yet",
+  "note": "xlarge spec 187 till variant picker: a product code asks till.variants, the answer offers the variants, and a refusal named by variantError offers params.choices.",
+  "messages": [
+    {
+      "version": "1.0",
+      "createSurface": { "surfaceId": "synthetic.till_variants", "catalogId": "tech.yerly.xlarge/v1" }
+    },
+    {
+      "version": "1.0",
+      "updateComponents": {
+        "surfaceId": "synthetic.till_variants",
+        "components": [
+          {
+            "id": "root",
+            "component": "Form",
+            "variantChoices": "till.variants",
+            "variantField": "product",
+            "variantLabel": "till.variant_label",
+            "variantPrompt": "till.variant_prompt",
+            "variantError": "till.variant_needed",
+            "submit": "till.add_line",
+            "submitLabel": "till.action.add",
+            "children": ["product", "qty"]
+          },
+          {
+            "id": "product",
+            "component": "Field",
+            "field": "product",
+            "input": "text",
+            "label": "till.field.product"
+          },
+          {
+            "id": "qty",
+            "component": "Field",
+            "field": "qty",
+            "input": "number",
+            "label": "till.field.qty"
+          }
+        ]
+      }
+    },
+    {
+      "version": "1.0",
+      "updateDataModel": { "surfaceId": "synthetic.till_variants", "path": "/", "value": {} }
+    }
+  ],
+  "translations": {
+    "till.variant_label": "Variant",
+    "till.variant_prompt": "Pick the variant to sell",
+    "till.field.product": "Product code",
+    "till.field.qty": "Quantity",
+    "till.action.add": "Add line"
+  }
+}
