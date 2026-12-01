@@ -52,6 +52,7 @@ import {
   splitLinkedSentence,
 } from "./field_links";
 import { draftAsk, draftOutcome } from "./field_draft";
+import { FieldMark } from "./FieldMark";
 import { FieldScan } from "./FieldScan";
 import { fieldScans } from "./field_scan";
 import {
@@ -107,6 +108,8 @@ export function createXlargeField(
     const acceptProp = props.bridge.prop("accept");
     const retentionProp = props.bridge.prop("retention");
     const scanProp = props.bridge.prop("scan");
+    const articleProp = props.bridge.prop("article");
+    const bareProp = props.bridge.prop("bare");
     const labelProp = props.bridge.prop("label");
     const labelParamsProp = props.bridge.prop("labelParams");
     const linksProp = props.bridge.prop("links");
@@ -138,6 +141,8 @@ export function createXlargeField(
       );
       return messageText(code, params, options.translate);
     });
+    const article = computed(() => asGivenText(articleProp()) ?? "");
+    const bare = computed(() => bareProp() === true);
     const links = computed(() => parseFieldLinks(unwrapBinding(linksProp())));
     const linkedFlag = computed(
       () => control() === "flag" && links().length > 0,
@@ -679,16 +684,26 @@ export function createXlargeField(
       <If when={shown()}>
       <View testID={`${props.testId}:container`} class="gap-1.5">
         <If when={label().length > 0 && !linkedFlag()}>
-          <Text
-            testID={`${props.testId}:label`}
-            class={
-              error() !== undefined
-                ? "text-sm font-medium text-destructive"
-                : "text-sm font-medium text-foreground"
-            }
-          >
-            {required() ? `${label()} *` : label()}
-          </Text>
+          <View class="flex-row items-center gap-1.5">
+            <Text
+              testID={`${props.testId}:label`}
+              class={
+                error() !== undefined
+                  ? "text-sm font-medium text-destructive"
+                  : "text-sm font-medium text-foreground"
+              }
+            >
+              {required() ? `${label()} *` : label()}
+            </Text>
+            <If when={article().length > 0 && !bare()}>
+              <FieldMark
+                testId={props.testId}
+                article={article()}
+                source={props}
+                options={options}
+              />
+            </If>
+          </View>
         </If>
 
         <If when={searchable()}>

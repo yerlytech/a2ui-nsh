@@ -26,6 +26,8 @@
  *   `{ value: null }` cancels, and `{ fails: true }` rejects (the `scan`
  *   renderer option);
  * - `againstBeforeLabel`: optional, the words after a `Metric`'s change;
+ * - `openArticle`: optional, a `Field` article panel More button posts
+ *   `a2ui.openArticle` with `{ id }` (the `openArticle` renderer option);
  * - `answer`: optional, the record the last action was answered with (the
  *   `answer` renderer option); `a2ui.answer` replaces it while open;
  * - `idempotencyKeys`: optional, the keys a `once` form hands to its
@@ -205,6 +207,10 @@ function XlargeHarnessApp(): JSX.Element {
         ? (id) => `${params["fileBase"] as string}${encodeURIComponent(id)}`
         : undefined,
     openUrl: params["openLinks"] === true ? (url) => safePost("a2ui.openUrl", { url }) : undefined,
+    openArticle:
+      params["openArticle"] === true
+        ? (id) => safePost("a2ui.openArticle", { id })
+        : undefined,
     upload:
       params["upload"] === true
         ? (request) => {

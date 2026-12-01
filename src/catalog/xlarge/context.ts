@@ -237,6 +237,13 @@ export interface XlargeRendererOptions {
    * none, so no open button is offered and no flag phrase is a link.
    */
   readonly openUrl?: (url: string) => void;
+  /**
+   * Opens the whole article a `Field` with a non-empty `article` names, from
+   * the `shell.info.more` button of its info panel. Asked with the article id
+   * exactly as the surface gave it; the host owns the article and its page.
+   * Default: none, so the panel shows the first paragraph and no more button.
+   */
+  readonly openArticle?: (id: string) => void;
   /** The words after a `Metric`'s change percent. Default: `"vs before"`. */
   readonly againstBeforeLabel?: string;
   /** A `QrCode`'s name and caption without `label`. Default: `"QR code"`. */
@@ -296,6 +303,7 @@ export interface ResolvedXlargeOptions {
   readonly upload: UploadFile | undefined;
   readonly scan: ScanCode | undefined;
   readonly openUrl: ((url: string) => void) | undefined;
+  readonly openArticle: ((id: string) => void) | undefined;
   readonly againstBeforeLabel: string;
   readonly qrLabel: string;
   readonly openInAppLabel: string;
@@ -361,6 +369,7 @@ export function resolveXlargeOptions(
     upload: options.upload,
     scan: options.scan,
     openUrl: options.openUrl,
+    openArticle: options.openArticle,
     againstBeforeLabel: options.againstBeforeLabel ?? "vs before",
     qrLabel: options.qrLabel ?? "QR code",
     openInAppLabel: options.openInAppLabel ?? "Open in app",
