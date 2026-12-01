@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- xlarge `Field` reads `links` for `input: "flag"`: the translated sentence labels the checkbox with each phrase as a keyboard-reachable, phrase-named link that calls the host `openUrl` (a `/` path passed as it came for the host to resolve; an unsafe scheme or no `openUrl` stays plain text), every occurrence links, a phrase missing from the sentence is appended, pressing a link does not toggle the flag, and a flag without `links` draws as before.
 - The pure exported `xlargePageTitle(root, model, translate)` function gives hosts xlarge's web-client screen title: a non-empty root `heading` value with optional `headingPrefix`, then `title ?? pageTitle`, so navigation can title any xlarge root without changing component drawing.
 - xlarge `Table` draws bound `board`/`cards` dashboards with number, chart, list and formula cards and a keyboard-reachable drop action that follows `screen:shell.boards`.
 - xlarge `Columns` keeps a child with literal `sticky: true` 80pt from the top while the columns are side by side; compact stacked columns continue to scroll normally.

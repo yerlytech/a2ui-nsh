@@ -195,8 +195,12 @@ export interface XlargeRendererOptions {
    */
   readonly upload?: UploadFile;
   /**
-   * Opens an `otpauth:` link in the app that holds it (a `QrCode`'s "open in
-   * app" button). Default: none, so no button is offered.
+   * Opens a link the host can resolve: an `otpauth:` link in the app that
+   * holds it (a `QrCode` "open in app" button), or a linked phrase in a flag
+   * `Field` label. A path that starts with `/` is passed exactly as the
+   * surface gave it for the host to resolve; a phrase whose href has an unsafe
+   * scheme, or a field without this option, draws as plain text. Default:
+   * none, so no open button is offered and no flag phrase is a link.
    */
   readonly openUrl?: (url: string) => void;
   /** The words after a `Metric`'s change percent. Default: `"vs before"`. */
