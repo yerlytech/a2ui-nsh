@@ -13,10 +13,12 @@
  * whole table as `guardShown` says.
  * A non-empty `group` also offers a grouped card board (first when
  * `boardFirst` is true); cards open their row and keyboard-reachable column
- * choices send `move`, then refresh the current screen.
+ * choices send `move`, then refresh the current screen. A bound `cards`
+ * property instead draws the bound `board` dashboard, including its drop action.
  */
 
 import { Text, View, computed, effect, signal, type JSX } from "nsh";
+import { ResolvedBinding } from "../../core/resolver";
 import {
   Button,
   Input,
@@ -37,6 +39,7 @@ import { BUTTON_CLASS, BUTTON_TEXT_CLASS, sendXlargeAction, sendXlargeActionWith
 import { XlargeBoard } from "./Board";
 import { toneColor } from "./Chart";
 import { readGuard, type ResolvedXlargeOptions } from "./context";
+import { XlargeDashboard } from "./Dashboard";
 import {
   appendUnit,
   boardMoveBody,
@@ -74,6 +77,8 @@ export function createXlargeTable(
 ): A2uiComponentRenderer {
   return function XlargeTable(props: A2uiComponentProps): JSX.Element {
     const rowsProp = props.bridge.prop("rows");
+    const cardsProp = props.bridge.prop("cards");
+    const boardProp = props.bridge.prop("board");
     const columnsProp = props.bridge.prop("columns");
     const titleProp = props.bridge.prop("title");
     const rowActionProp = props.bridge.prop("rowAction");
@@ -98,6 +103,7 @@ export function createXlargeTable(
     const unlessProp = props.bridge.prop("unless");
 
     const shown = computed(() => guardShown(readGuard(whenProp()), readGuard(unlessProp())));
+    const dashboard = computed(() => cardsProp() instanceof ResolvedBinding);
     const columns = computed(() => tableColumns(columnsProp()));
     const rows = computed(() => tableRows(unwrapBinding(rowsProp())));
     const title = computed(() => {
@@ -247,6 +253,15 @@ export function createXlargeTable(
     return (
       <If when={shown()}>
       <View testID={`${props.testId}:container`} class="gap-2">
+        <If when={dashboard()}>
+          <XlargeDashboard
+            table={props}
+            options={options}
+            cards={() => cardsProp()}
+            board={() => boardProp()}
+          />
+        </If>
+        <If when={!dashboard()}>
         <If when={title() !== undefined}>
           <Text testID={`${props.testId}:title`} role="header" class="text-base font-semibold text-foreground">
             {title() ?? ""}
@@ -380,6 +395,7 @@ export function createXlargeTable(
           <Text testID={`${props.testId}:empty`} class="px-3 py-2 text-sm text-muted-foreground">
             {options.emptyMessage}
           </Text>
+        </If>
         </If>
       </View>
       </If>
