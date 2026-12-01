@@ -800,6 +800,8 @@ describe("xlarge catalog Field", () => {
     expect(app.shows(`${id}:link:3`)).toBe(true);
     expect(app.accessibility(`${id}:link:1`)?.name).toBe("privacy notice");
     expect(app.accessibility(`${id}:link:3`)?.name).toBe("terms");
+    expect(app.accessibility("role:link[privacy notice]")?.name).toBe("privacy notice");
+    expect(app.accessibility("role:link[terms]")?.name).toBe("terms");
     expect(app.texts()).toContain("privacy notice");
     expect(app.texts()).toContain("terms");
   });
