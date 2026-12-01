@@ -52,6 +52,7 @@ import {
   splitLinkedSentence,
 } from "./field_links";
 import { draftAsk, draftOutcome } from "./field_draft";
+import { FieldHtml } from "./FieldHtml";
 import { FieldMark } from "./FieldMark";
 import { FieldScan } from "./FieldScan";
 import { fieldScans } from "./field_scan";
@@ -169,6 +170,10 @@ export function createXlargeField(
     const current = computed<unknown>(() => {
       const typed = draft.values()[name()];
       return isBlank(typed) ? fallback() : typed;
+    });
+    const htmlCurrent = computed<unknown>(() => {
+      const typed = draft.values()[name()];
+      return typed === undefined ? fallback() : typed;
     });
     const error = computed(() => draft.errors()[name()]);
     // A hidden field drops its value so the enclosing form cannot send it.
@@ -890,9 +895,21 @@ export function createXlargeField(
           </View>
         </If>
 
+        <If when={inputProp() === "html"}>
+          <FieldHtml
+            testId={props.testId}
+            readValue={() => asText(htmlCurrent())}
+            label={accessibleName()}
+            invalid={error() !== undefined}
+            translate={options.translate}
+            onChange={(html) => draft.set(name(), html)}
+          />
+        </If>
+
         <If
           when={
             !fileInput() &&
+            inputProp() !== "html" &&
             control() !== "select" &&
             control() !== "date" &&
             control() !== "flag" &&
