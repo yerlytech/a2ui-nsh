@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- xlarge `Form` reads `answer`: when the host's `answer()` holds a non-empty string under that key, it shows `action.answer_once` muted and the value once, below the fields, as a selectable read-only monospaced box named by the same words; a `/` path is made absolute with the new host option `serverOrigin` (documented beside `fileUrl`) and stays the path without it. A form with `answer` keeps its dialog open and its draft after an accepted send and follows no `after`, as xlarge's web client; a form without `answer` draws and sends as before.
 - xlarge `Field` reads `links` for `input: "flag"`: the translated sentence labels the checkbox with each phrase as a keyboard-reachable, phrase-named link that calls the host `openUrl` (a `/` path passed as it came for the host to resolve; an unsafe scheme or no `openUrl` stays plain text), every occurrence links, a phrase missing from the sentence is appended, pressing a link does not toggle the flag, and a flag without `links` draws as before.
 - The pure exported `xlargePageTitle(root, model, translate)` function gives hosts xlarge's web-client screen title: a non-empty root `heading` value with optional `headingPrefix`, then `title ?? pageTitle`, so navigation can title any xlarge root without changing component drawing.
 - xlarge `Table` draws bound `board`/`cards` dashboards with number, chart, list and formula cards and a keyboard-reachable drop action that follows `screen:shell.boards`.
