@@ -37,6 +37,11 @@ import {
 } from "./context";
 import { BUTTON_CLASS, BUTTON_TEXT_CLASS, sendXlargeAction } from "./ask";
 import {
+  parseFieldLinks,
+  safeFieldLinkHref,
+  splitLinkedSentence,
+} from "./field_links";
+import {
   SUGGEST_LIMIT,
   SUGGEST_PAUSE_MS,
   actionContext,
@@ -79,6 +84,7 @@ export function createXlargeField(
     const retentionProp = props.bridge.prop("retention");
     const labelProp = props.bridge.prop("label");
     const labelParamsProp = props.bridge.prop("labelParams");
+    const linksProp = props.bridge.prop("links");
     const exampleProp = props.bridge.prop("example");
     const checksProp = props.bridge.prop("checks");
     const defaultProp = props.bridge.prop("default");
@@ -105,6 +111,20 @@ export function createXlargeField(
       );
       return messageText(code, params, options.translate);
     });
+    const links = computed(() => parseFieldLinks(unwrapBinding(linksProp())));
+    const linkedFlag = computed(
+      () => control() === "flag" && links().length > 0,
+    );
+    const sentence = computed(() =>
+      linkedFlag()
+        ? splitLinkedSentence(label(), links(), options.translate)
+        : [],
+    );
+    const linkedName = computed(() =>
+      sentence()
+        .map((part) => part.text)
+        .join(""),
+    );
     const example = computed(() => {
       const code = unwrapOptionalString(exampleProp());
       return code !== undefined ? options.translate(code) : undefined;
@@ -361,7 +381,7 @@ export function createXlargeField(
     return (
       <If when={shown()}>
       <View testID={`${props.testId}:container`} class="gap-1.5">
-        <If when={label().length > 0}>
+        <If when={label().length > 0 && !linkedFlag()}>
           <Text
             testID={`${props.testId}:label`}
             class={
@@ -378,7 +398,7 @@ export function createXlargeField(
           <Checkbox
             testID={props.testId}
             checked={current() === true}
-            accessibilityLabel={accessibleName()}
+            accessibilityLabel={linkedFlag() ? linkedName() : accessibleName()}
             class="group min-h-[44px] flex-row items-center gap-2.5 py-2 focus-visible:outline-2"
             indicatorClass="h-5 w-5 items-center justify-center rounded border border-input bg-background checked:border-primary checked:bg-primary"
             indicator={
@@ -389,7 +409,34 @@ export function createXlargeField(
             onChange={(event) => {
               draft.set(name(), event.checked);
             }}
-          />
+          >
+            <If when={linkedFlag()}>
+              <View class="flex-1 flex-row flex-wrap items-center">
+                <Each of={sentence()} key={(part) => part.key}>
+                  {(part) => {
+                    const hrefValue = part().href;
+                    const href =
+                      hrefValue !== undefined && options.openUrl !== undefined
+                        ? safeFieldLinkHref(hrefValue)
+                        : undefined;
+                    return href !== undefined && options.openUrl !== undefined ? (
+                      <Button
+                        testID={`${props.testId}:link:${part().key}`}
+                        role="link"
+                        accessibilityLabel={part().text}
+                        class="min-h-[24px] flex-row items-center rounded px-0.5 focus-visible:outline-2"
+                        onPress={() => options.openUrl?.(href)}
+                      >
+                        <Text class="text-sm text-primary underline">{part().text}</Text>
+                      </Button>
+                    ) : (
+                      <Text class="text-sm text-foreground">{part().text}</Text>
+                    );
+                  }}
+                </Each>
+              </View>
+            </If>
+          </Checkbox>
         </If>
 
         <If when={control() === "records"}>

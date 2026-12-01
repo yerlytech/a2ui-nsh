@@ -1,0 +1,39 @@
+{
+  "source": "synthetic, no captured xlarge consent screen; a Field flag whose label holds linked phrases, after the xlarge web client linkList and LinkedWords",
+  "messages": [
+    {
+      "version": "1.0",
+      "createSurface": { "surfaceId": "synthetic.consent", "catalogId": "tech.yerly.xlarge/v1" }
+    },
+    {
+      "version": "1.0",
+      "updateComponents": {
+        "surfaceId": "synthetic.consent",
+        "components": [
+          {
+            "id": "root",
+            "component": "Form",
+            "submit": "consent.accept",
+            "submitLabel": "action.save",
+            "children": ["consent"]
+          },
+          {
+            "id": "consent",
+            "component": "Field",
+            "field": "consent",
+            "input": "flag",
+            "label": "consent.accept",
+            "links": [
+              { "phrase": "consent.privacy", "href": "/legal/privacy" },
+              { "phrase": "consent.terms", "href": "https://xlarge.test/terms" }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "version": "1.0",
+      "updateDataModel": { "surfaceId": "synthetic.consent", "path": "/", "value": {} }
+    }
+  ]
+}

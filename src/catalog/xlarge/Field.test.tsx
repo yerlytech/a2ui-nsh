@@ -1,4 +1,5 @@
 import { describe, expect, open, test } from "nsh/test";
+import consentFlag from "../../../tests/fixtures/xlarge-consent-flag-synthetic.json";
 import {
   HARNESS,
   harnessOptions,
@@ -24,6 +25,11 @@ const WORDS = {
   "ex.code": "e.g. 123456",
   "st.open": "Open",
   "st.closed": "Closed",
+  "consent.accept": "I accept the privacy notice and the terms.",
+  "consent.privacy": "privacy notice",
+  "consent.terms": "terms",
+  "consent.repeat": "Read the terms and the terms.",
+  "consent.help": "help",
 };
 
 function fieldForm(surfaceId: string, fields: Record<string, unknown>[], data: Record<string, unknown> = {}) {
@@ -779,5 +785,136 @@ describe("xlarge catalog Field", () => {
         context: { owner: "Ada", name: "Fleet" },
       },
     ]);
+  });
+
+  test("a linked flag draws the translated sentence with named links and no plain label", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(consentFlag.messages as unknown[], WORDS, { openLinks: true }),
+    );
+    expect(reportedErrors(app)).toEqual([]);
+    const id = "id:synthetic.consent:consent";
+    expect(app.accessibility(id)?.name).toBe("I accept the privacy notice and the terms.");
+    expect(app.shows(`${id}:label`)).toBe(false);
+    expect(app.shows(`${id}:link:1`)).toBe(true);
+    expect(app.shows(`${id}:link:3`)).toBe(true);
+    expect(app.accessibility(`${id}:link:1`)?.name).toBe("privacy notice");
+    expect(app.accessibility(`${id}:link:3`)?.name).toBe("terms");
+    expect(app.texts()).toContain("privacy notice");
+    expect(app.texts()).toContain("terms");
+  });
+
+  test("a link press opens its href and leaves the flag draft unchanged", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(consentFlag.messages as unknown[], WORDS, { openLinks: true }),
+    );
+    const id = "id:synthetic.consent:consent";
+    await app.press(id);
+    await app.press(`${id}:link:1`);
+    await app.press(`${id}:link:3`);
+    expect(
+      app.host
+        .posts()
+        .filter((post) => post.name === "a2ui.openUrl")
+        .map((post) => (post.data as { url: string }).url),
+    ).toEqual(["/legal/privacy", "https://xlarge.test/terms"]);
+    await app.press("id:synthetic.consent:root:submit");
+    expect(sentActions(app)).toEqual([
+      { name: "consent.accept", sourceComponentId: "root", context: { consent: true } },
+    ]);
+  });
+
+  test("a javascript href draws plain text and calls nothing", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        fieldForm("s_fld_links_unsafe", [
+          {
+            id: "consent",
+            component: "Field",
+            field: "consent",
+            input: "flag",
+            label: "consent.accept",
+            links: [{ phrase: "consent.terms", href: "javascript:alert(1)" }],
+          },
+        ]),
+        WORDS,
+        { openLinks: true },
+      ),
+    );
+    expect(app.shows("id:s_fld_links_unsafe:consent:link:1")).toBe(false);
+    expect(app.texts()).toContain("terms");
+    await app.press("text:terms");
+    expect(app.host.posts().filter((post) => post.name === "a2ui.openUrl")).toEqual([]);
+  });
+
+  test("without openUrl every phrase draws as plain text", async () => {
+    const app = await open(HARNESS, harnessOptions(consentFlag.messages as unknown[], WORDS));
+    const id = "id:synthetic.consent:consent";
+    expect(app.shows(`${id}:link:1`)).toBe(false);
+    expect(app.shows(`${id}:link:3`)).toBe(false);
+    expect(app.texts()).toContain("privacy notice");
+    expect(app.texts()).toContain("terms");
+    expect(app.accessibility(id)?.name).toBe("I accept the privacy notice and the terms.");
+  });
+
+  test("a phrase missing from the sentence is appended as a link", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        fieldForm("s_fld_links_missing", [
+          {
+            id: "consent",
+            component: "Field",
+            field: "consent",
+            input: "flag",
+            label: "consent.accept",
+            links: [{ phrase: "consent.help", href: "/help" }],
+          },
+        ]),
+        WORDS,
+        { openLinks: true },
+      ),
+    );
+    expect(app.shows("id:s_fld_links_missing:consent:link:2")).toBe(true);
+    expect(app.texts()).toContain("help");
+    await app.press("id:s_fld_links_missing:consent:link:2");
+    expect(
+      app.host
+        .posts()
+        .filter((post) => post.name === "a2ui.openUrl")
+        .map((post) => (post.data as { url: string }).url),
+    ).toEqual(["/help"]);
+  });
+
+  test("a phrase used twice links both places", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        fieldForm("s_fld_links_twice", [
+          {
+            id: "consent",
+            component: "Field",
+            field: "consent",
+            input: "flag",
+            label: "consent.repeat",
+            links: [{ phrase: "consent.terms", href: "/terms" }],
+          },
+        ]),
+        WORDS,
+        { openLinks: true },
+      ),
+    );
+    expect(app.shows("id:s_fld_links_twice:consent:link:1")).toBe(true);
+    expect(app.shows("id:s_fld_links_twice:consent:link:3")).toBe(true);
+    await app.press("id:s_fld_links_twice:consent:link:1");
+    await app.press("id:s_fld_links_twice:consent:link:3");
+    expect(
+      app.host
+        .posts()
+        .filter((post) => post.name === "a2ui.openUrl")
+        .map((post) => (post.data as { url: string }).url),
+    ).toEqual(["/terms", "/terms"]);
   });
 });
