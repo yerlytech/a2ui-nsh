@@ -205,6 +205,177 @@ describe("xlarge catalog Table", () => {
     ]);
   });
 
+  test("a Table with `when` bound to an empty path draws nothing until the path is set", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages(
+          "s_tbl_when",
+          [{
+            id: "root",
+            component: "Table",
+            columns: COLUMNS,
+            rows: { "@path": "/rows" },
+            search: true,
+            searchAction: "deals.list",
+            when: { "@path": "/visible" },
+          }],
+          { rows: ROWS },
+        ),
+        WORDS,
+      ),
+    );
+    expect(app.shows("id:s_tbl_when:root:container")).toBe(false);
+    expect(app.shows("id:s_tbl_when:root")).toBe(false);
+    expect(app.shows("id:s_tbl_when:root:search")).toBe(false);
+    expect(app.texts()).toEqual([]);
+
+    await app.host.send("a2ui.message", {
+      version: "1.0",
+      updateDataModel: { surfaceId: "s_tbl_when", path: "/visible", value: true },
+    });
+    expect(app.shows("id:s_tbl_when:root:container")).toBe(true);
+    expect(app.shows("id:s_tbl_when:root")).toBe(true);
+    expect(app.shows("id:s_tbl_when:root:search")).toBe(true);
+    expect(app.texts()).toContain("First");
+  });
+
+  test("a Table whose `unless` path is set draws nothing until the path is cleared", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages(
+          "s_tbl_unless",
+          [{
+            id: "root",
+            component: "Table",
+            columns: COLUMNS,
+            rows: { "@path": "/rows" },
+            boardFirst: true,
+            card: "title",
+            group: "state",
+            listAction: "deals.list",
+            unless: { "@path": "/hidden" },
+          }],
+          { rows: ROWS, hidden: true },
+        ),
+        WORDS,
+      ),
+    );
+    expect(app.shows("id:s_tbl_unless:root:container")).toBe(false);
+    expect(app.shows("id:s_tbl_unless:root:board")).toBe(false);
+    expect(app.shows("id:s_tbl_unless:root:more")).toBe(false);
+    expect(app.texts()).toEqual([]);
+
+    await app.host.send("a2ui.message", {
+      version: "1.0",
+      updateDataModel: { surfaceId: "s_tbl_unless", path: "/hidden", value: false },
+    });
+    expect(app.shows("id:s_tbl_unless:root:container")).toBe(true);
+    expect(app.shows("id:s_tbl_unless:root:board")).toBe(true);
+    expect(app.shows("id:s_tbl_unless:root:more")).toBe(true);
+    expect(app.texts()).toContain("First");
+  });
+
+  test("searchText fills the search box and an immediate submit sends it with searchInput", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages("s_tbl_search_text", [{
+          id: "root",
+          component: "Table",
+          columns: COLUMNS,
+          rows: { "@path": "/rows" },
+          search: true,
+          searchAction: "deals.list",
+          searchInput: { limit: 20 },
+          searchText: "acme",
+        }]),
+      ),
+    );
+    expect(app.value("id:s_tbl_search_text:root:search")).toBe("acme");
+    await app.type("id:s_tbl_search_text:root:search", "\n");
+    expect(sentActions(app)).toEqual([
+      { name: "deals.list", sourceComponentId: "root", context: { limit: 20, query: "acme" } },
+    ]);
+  });
+
+  test("typed search text replaces searchText and is sent", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages("s_tbl_search_typed", [{
+          id: "root",
+          component: "Table",
+          columns: COLUMNS,
+          rows: { "@path": "/rows" },
+          search: true,
+          searchAction: "deals.list",
+          searchInput: { limit: 20 },
+          searchText: "acme",
+        }]),
+      ),
+    );
+    await app.clear("id:s_tbl_search_typed:root:search");
+    await app.type("id:s_tbl_search_typed:root:search", "globex\n");
+    expect(app.value("id:s_tbl_search_typed:root:search")).toBe("globex");
+    expect(sentActions(app)).toEqual([
+      { name: "deals.list", sourceComponentId: "root", context: { limit: 20, query: "globex" } },
+    ]);
+  });
+
+  test("a new server searchText fills the box while the person has not typed", async () => {
+    const table = {
+      id: "root",
+      component: "Table",
+      columns: COLUMNS,
+      rows: { "@path": "/rows" },
+      search: true,
+      searchAction: "deals.list",
+      searchText: "acme",
+    };
+    const app = await open(
+      HARNESS,
+      harnessOptions(surfaceMessages("s_tbl_search_untouched", [table])),
+    );
+    expect(reportedErrors(app)).toEqual([]);
+    expect(app.value("id:s_tbl_search_untouched:root:search")).toBe("acme");
+    await app.host.send("a2ui.message", {
+      version: "1.0",
+      updateComponents: {
+        surfaceId: "s_tbl_search_untouched",
+        components: [{ ...table, searchText: "globex" }],
+      },
+    });
+    expect(app.value("id:s_tbl_search_untouched:root:search")).toBe("globex");
+  });
+
+  test("a new server searchText does not overwrite text the person typed", async () => {
+    const table = {
+      id: "root",
+      component: "Table",
+      columns: COLUMNS,
+      rows: { "@path": "/rows" },
+      search: true,
+      searchAction: "deals.list",
+      searchText: "acme",
+    };
+    const app = await open(
+      HARNESS,
+      harnessOptions(surfaceMessages("s_tbl_search_edited", [table])),
+    );
+    await app.clear("id:s_tbl_search_edited:root:search");
+    await app.type("id:s_tbl_search_edited:root:search", "typed");
+    await app.host.send("a2ui.message", {
+      version: "1.0",
+      updateComponents: {
+        surfaceId: "s_tbl_search_edited",
+        components: [{ ...table, searchText: "server" }],
+      },
+    });
+    expect(app.value("id:s_tbl_search_edited:root:search")).toBe("typed");
+  });
+
   test("search sends searchAction with searchInput and the trimmed query; an empty query is left out", async () => {
     const app = await open(
       HARNESS,

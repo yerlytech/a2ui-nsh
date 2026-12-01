@@ -5,10 +5,12 @@
  * (`field`, `label` code, `format`, `enumPrefix`, `grow`, `tones`, `toneField`,
  * `unitField`, `below`, `until`). A row press sends
  * `rowAction` with the row's `id` as an A2UI 1.0 `action` event. With
- * `search: true` and a `searchAction`, a search box sends that action with
- * `searchInput` plus `query` when the person submits it; the agent answers
- * with an `updateDataModel` of the rows. With `listAction`, the More button
- * sends `listInput` plus the last answer's cursor and appends its answer rows.
+ * `search: true` and a `searchAction`, a search box opens with `searchText`
+ * until the person types and sends that action with `searchInput` plus `query`
+ * when the person submits it; the agent answers with an `updateDataModel` of
+ * the rows. With `listAction`, the More button sends `listInput` plus the last
+ * answer's cursor and appends its answer rows. `when` and `unless` hide the
+ * whole table as `guardShown` says.
  * A non-empty `group` also offers a grouped card board (first when
  * `boardFirst` is true); cards open their row and keyboard-reachable column
  * choices send `move`, then refresh the current screen.
@@ -34,7 +36,7 @@ import type { A2uiComponentRenderer } from "../../renderer/registry";
 import { BUTTON_CLASS, BUTTON_TEXT_CLASS, sendXlargeAction, sendXlargeActionWithAfter } from "./ask";
 import { XlargeBoard } from "./Board";
 import { toneColor } from "./Chart";
-import type { ResolvedXlargeOptions } from "./context";
+import { readGuard, type ResolvedXlargeOptions } from "./context";
 import {
   appendUnit,
   boardMoveBody,
@@ -43,6 +45,7 @@ import {
   firstTablePage,
   formatCell,
   formatRange,
+  guardShown,
   mergeTablePage,
   tableColumns,
   tablePageInput,
@@ -78,6 +81,7 @@ export function createXlargeTable(
     const searchProp = props.bridge.prop("search");
     const searchActionProp = props.bridge.prop("searchAction");
     const searchInputProp = props.bridge.prop("searchInput");
+    const searchTextProp = props.bridge.prop("searchText");
     const listActionProp = props.bridge.prop("listAction");
     const listInputProp = props.bridge.prop("listInput");
     const boardFirstProp = props.bridge.prop("boardFirst");
@@ -90,7 +94,10 @@ export function createXlargeTable(
     const groupPrefixProp = props.bridge.prop("groupPrefix");
     const moveProp = props.bridge.prop("move");
     const moveFieldProp = props.bridge.prop("moveField");
+    const whenProp = props.bridge.prop("when");
+    const unlessProp = props.bridge.prop("unless");
 
+    const shown = computed(() => guardShown(readGuard(whenProp()), readGuard(unlessProp())));
     const columns = computed(() => tableColumns(columnsProp()));
     const rows = computed(() => tableRows(unwrapBinding(rowsProp())));
     const title = computed(() => {
@@ -103,7 +110,14 @@ export function createXlargeTable(
     const searchAction = computed(() =>
       searchProp() === true ? unwrapOptionalString(searchActionProp()) : undefined,
     );
-    const query = signal("");
+    const query = signal(unwrapOptionalString(searchTextProp()) ?? "");
+    let queryEdited = false;
+    effect(() => {
+      const text = unwrapOptionalString(searchTextProp()) ?? "";
+      if (!queryEdited) {
+        query.set(text);
+      }
+    });
     const listAction = computed(() => {
       const action = unwrapOptionalString(listActionProp());
       return action !== undefined && action.length > 0 ? action : undefined;
@@ -231,6 +245,7 @@ export function createXlargeTable(
     };
 
     return (
+      <If when={shown()}>
       <View testID={`${props.testId}:container`} class="gap-2">
         <If when={title() !== undefined}>
           <Text testID={`${props.testId}:title`} role="header" class="text-base font-semibold text-foreground">
@@ -244,7 +259,10 @@ export function createXlargeTable(
             placeholder={options.searchPlaceholder}
             accessibilityLabel={options.searchPlaceholder}
             class="min-h-[44px] w-full rounded-(--radius) border border-input bg-background px-3 py-2 text-sm text-foreground focus:border-primary"
-            onChange={(event) => query.set(event.value)}
+            onChange={(event) => {
+              queryEdited = true;
+              query.set(event.value);
+            }}
             onSubmit={(event) => search(event.text)}
           />
         </If>
@@ -364,6 +382,7 @@ export function createXlargeTable(
           </Text>
         </If>
       </View>
+      </If>
     );
   };
 }
