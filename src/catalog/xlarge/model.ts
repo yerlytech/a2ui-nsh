@@ -1832,6 +1832,22 @@ export interface ArrangeRow {
   readonly removable: boolean;
   /** The item's `text`, when it has one (a text box is drawn). */
   readonly note: string | undefined;
+  /** The item fields, in order (an empty list when it has none). */
+  readonly fields: readonly ArrangeFieldRow[];
+}
+
+/** One field folded inside an Arrange item (arrangeFieldRows). */
+export interface ArrangeFieldRow {
+  /** The field place in the item (0-based). */
+  readonly index: number;
+  /** key, else its place as text, unique in the item. */
+  readonly key: string;
+  /** The translated label (the key when the field has no label). */
+  readonly text: string;
+  /** Whether the field shows (shown; a field without it shows). */
+  readonly shown: boolean;
+  /** A kept field always shows: it is plain text, with no toggle. */
+  readonly kept: boolean;
 }
 
 function nonEmpty(value: unknown): string | undefined {
@@ -1857,7 +1873,8 @@ export function arrangeText(item: unknown, translate: Translate): string {
  * The rows of an `Arrange`'s `items` (xlarge's lab-report layout blocks:
  * `{ key?, kind, label, shown, kept?, removable?, text?, fields? }`). A
  * missing `key` is `kind`, or `kind-<n>` when the item is removable (the
- * first `n` from 1 not taken by another item). `fields` is not read.
+ * first `n` from 1 not taken by another item). The item fields
+ * draw folded inside it.
  */
 export function arrangeRows(items: readonly unknown[], translate: Translate): ArrangeRow[] {
   const taken = new Set<string>();
@@ -1891,8 +1908,80 @@ export function arrangeRows(items: readonly unknown[], translate: Translate): Ar
       kept: record["kept"] === true,
       removable: record["removable"] === true,
       note: typeof record["text"] === "string" ? record["text"] : undefined,
+      fields: arrangeFieldRows(item, translate),
     };
   });
+}
+
+/**
+ * The fields an `Arrange` item folds inside it, in order: `{ key, label,
+ * shown, kept? }`. A missing `key` is its place as text; a missing `label`
+ * shows the key. A field without `shown` shows; `kept` makes it plain text.
+ */
+export function arrangeFieldRows(item: unknown, translate: Translate): ArrangeFieldRow[] {
+  const record = isRecord(item) ? item : {};
+  const fields = Array.isArray(record["fields"]) ? record["fields"] : [];
+  return fields.map((field, index) => {
+    const entry = isRecord(field) ? field : {};
+    const key = nonEmpty(entry["key"]) ?? String(index);
+    const label = nonEmpty(entry["label"]);
+    return {
+      index,
+      key,
+      text: label !== undefined ? translate(label) : key,
+      shown: entry["shown"] !== false,
+      kept: entry["kept"] === true,
+    };
+  });
+}
+
+/** The words of an `Arrange` item fold button (`arrangeFieldsSummary`). */
+export interface ArrangeFieldsSummary {
+  /** `arrange.inside` when every field is kept, else `arrange.fields`. */
+  readonly code: "arrange.inside" | "arrange.fields";
+  /** The placeholders the code fills: `count`; or `name`, `shown`, `count`. */
+  readonly params: Readonly<Record<string, unknown>>;
+}
+
+/**
+ * The words of an `Arrange` item fold button: `arrange.inside` with
+ * `{count}` when every field is kept (nothing can be toggled), otherwise
+ * `arrange.fields` with `{name}`, `{shown}` and `{count}`. No fields, no
+ * words (`undefined`).
+ */
+export function arrangeFieldsSummary(
+  name: string,
+  fields: readonly ArrangeFieldRow[],
+): ArrangeFieldsSummary | undefined {
+  if (fields.length === 0) {
+    return undefined;
+  }
+  if (fields.every((field) => field.kept)) {
+    return { code: "arrange.inside", params: { count: fields.length } };
+  }
+  return {
+    code: "arrange.fields",
+    params: { name, shown: fields.filter((field) => field.shown).length, count: fields.length },
+  };
+}
+
+/** `item` with its field at `from` moved to `to`; other items and fields as they came. */
+export function moveArrangeField(item: unknown, from: number, to: number): unknown {
+  if (!isRecord(item) || !Array.isArray(item["fields"])) {
+    return item;
+  }
+  return { ...item, fields: moveItem(item["fields"], from, to) };
+}
+
+/** `item` with the field at `index` shown or hidden; other items and fields as they came. */
+export function setArrangeFieldShown(item: unknown, index: number, shown: boolean): unknown {
+  if (!isRecord(item) || !Array.isArray(item["fields"])) {
+    return item;
+  }
+  const fields = item["fields"].map((field, at) =>
+    at === index && isRecord(field) ? { ...field, shown } : field,
+  );
+  return { ...item, fields };
 }
 
 /** `items` with the object item at `index` given `patch`; other items as they came. */

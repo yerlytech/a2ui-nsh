@@ -13,13 +13,59 @@ const WORDS = {
   "lab.block.results": "Results",
   "lab.block.note": "Note",
   "lab.action.add_note": "Add note",
+  "lab.field.value": "Value",
+  "lab.field.unit": "Unit",
+  "lab.field.range": "Range",
+  "lab.field.extra": "Extra",
+  "arrange.inside": "{count} fields inside",
+  "arrange.fields": "{name}: {shown} of {count} shown",
+  "arrange.move_up": "Move up {name}",
+  "arrange.move_down": "Move down {name}",
 };
 
 // xlarge's lab-report layout blocks (`items = "/layout/blocks"`).
 const BLOCKS = [
   { kind: "header", label: "lab.block.header", shown: true, kept: true },
-  { kind: "results", label: "lab.block.results", shown: true, fields: ["value", "unit"] },
+  {
+    kind: "results",
+    label: "lab.block.results",
+    shown: true,
+    fields: [
+      { key: "value", label: "lab.field.value", shown: true },
+      { key: "unit", label: "lab.field.unit", shown: true, kept: true },
+    ],
+  },
   { key: "note-1", kind: "note", label: "lab.block.note", shown: true, removable: true, text: "Fasting" },
+];
+
+// An item with kept and toggleable fields, one all kept, one with none, one hidden.
+const FIELD_BLOCKS = [
+  {
+    kind: "header",
+    label: "lab.block.header",
+    shown: true,
+    fields: [
+      { key: "value", label: "lab.field.value", shown: true },
+      { key: "unit", label: "lab.field.unit", shown: true, kept: true },
+      { key: "range", label: "lab.field.range", shown: true },
+    ],
+  },
+  {
+    kind: "results",
+    label: "lab.block.results",
+    shown: true,
+    fields: [
+      { key: "note", label: "lab.block.note", shown: true, kept: true },
+      { key: "extra", label: "lab.field.extra", shown: true, kept: true },
+    ],
+  },
+  { kind: "plain", label: "lab.block.note", shown: true },
+  {
+    kind: "hidden",
+    label: "lab.block.results",
+    shown: false,
+    fields: [{ key: "hiddenField", label: "lab.field.value", shown: true }],
+  },
 ];
 
 const ARRANGE = {
@@ -190,5 +236,145 @@ describe("xlarge catalog Arrange", () => {
     await app.press("id:s_ar_draft:root:submit");
     expect(sentActions(app)).toEqual([{ name: "lab.keep", sourceComponentId: "root", context: {} }]);
     expect(reportedErrors(app)).toEqual([]);
+  });
+
+  test("an item without fields draws no fold button", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages("s_ar_nofields", [ARRANGE], { layout: { blocks: FIELD_BLOCKS, version: 4 } }),
+        WORDS,
+      ),
+    );
+    expect(reportedErrors(app)).toEqual([]);
+    expect(app.shows("id:s_ar_nofields:root:item:0:fold")).toBe(true);
+    expect(app.shows("id:s_ar_nofields:root:item:2:fold")).toBe(false);
+  });
+
+  test("the fold says inside for all kept fields, else the name and shown count", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages("s_ar_foldtext", [ARRANGE], { layout: { blocks: FIELD_BLOCKS, version: 4 } }),
+        WORDS,
+      ),
+    );
+    expect(app.shows("id:s_ar_foldtext:root:item:0:fold")).toBe(true);
+    expect(app.shows("id:s_ar_foldtext:root:item:1:fold")).toBe(true);
+    expect(app.texts()).toContain("Header: 3 of 3 shown");
+    expect(app.texts()).toContain("2 fields inside");
+  });
+
+  test("opening shows the fields in order, a kept one without a checkbox", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages("s_ar_open", [ARRANGE], { layout: { blocks: FIELD_BLOCKS, version: 4 } }),
+        WORDS,
+      ),
+    );
+    await app.press("id:s_ar_open:root:item:0:fold");
+    expect(app.shows("id:s_ar_open:root:item:0:fields")).toBe(true);
+    expect(inOrder(app.texts(), ["Value", "Unit", "Range"])).toBe(true);
+    expect(app.shows("id:s_ar_open:root:item:0:field:0:shown")).toBe(true);
+    expect(app.shows("id:s_ar_open:root:item:0:field:1:shown")).toBe(false);
+    expect(app.shows("id:s_ar_open:root:item:0:field:2:shown")).toBe(true);
+    expect(app.shows("label:Move up Value")).toBe(true);
+    expect(app.shows("label:Move down Range")).toBe(true);
+  });
+
+  test("a field toggle flips shown and the fold count", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages("s_ar_toggle", [ARRANGE], { layout: { blocks: FIELD_BLOCKS, version: 4 } }),
+        WORDS,
+      ),
+    );
+    await app.press("id:s_ar_toggle:root:item:0:fold");
+    expect(app.accessibility("id:s_ar_toggle:root:item:0:field:0:shown")?.checked).toBe("true");
+    await app.press("id:s_ar_toggle:root:item:0:field:0:shown");
+    expect(app.accessibility("id:s_ar_toggle:root:item:0:field:0:shown")?.checked).toBe("false");
+    expect(app.shows("id:s_ar_toggle:root:item:0:fields")).toBe(true);
+    expect(app.texts()).toContain("Header: 2 of 3 shown");
+    expect(app.texts()).not.toContain("Header: 3 of 3 shown");
+  });
+
+  test("a field move reorders, is announced and is disabled at the ends", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages("s_ar_movefield", [ARRANGE], { layout: { blocks: FIELD_BLOCKS, version: 4 } }),
+        WORDS,
+      ),
+    );
+    await app.press("id:s_ar_movefield:root:item:0:fold");
+    expect(app.enabled("id:s_ar_movefield:root:item:0:field:0:up")).toBe(false);
+    expect(app.enabled("id:s_ar_movefield:root:item:0:field:2:down")).toBe(false);
+    await app.press("id:s_ar_movefield:root:item:0:field:0:down");
+    expect(inOrder(app.texts(), ["Unit", "Value", "Range"])).toBe(true);
+    await app.press("id:s_ar_movefield:root:item:0:field:1:up");
+    expect(inOrder(app.texts(), ["Value", "Unit", "Range"])).toBe(true);
+    expect(announced(app)).toEqual(["Value moved to 2 of 3", "Value moved to 1 of 3"]);
+    // The item stays unfolded, and the ends are the new ones.
+    expect(app.shows("id:s_ar_movefield:root:item:0:field:2:down")).toBe(true);
+    expect(app.enabled("id:s_ar_movefield:root:item:0:field:0:up")).toBe(false);
+    expect(app.enabled("id:s_ar_movefield:root:item:0:field:2:down")).toBe(false);
+  });
+
+  test("save sends the changed fields inside the item", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages("s_ar_savefields", [ARRANGE], { layout: { blocks: FIELD_BLOCKS, version: 4 } }),
+        WORDS,
+      ),
+    );
+    await app.press("id:s_ar_savefields:root:item:0:fold");
+    await app.press("id:s_ar_savefields:root:item:0:field:0:shown");
+    await app.press("id:s_ar_savefields:root:item:0:field:0:down");
+    await app.press("id:s_ar_savefields:root:save");
+    const saved = [
+      {
+        ...FIELD_BLOCKS[0],
+        fields: [
+          { key: "unit", label: "lab.field.unit", shown: true, kept: true },
+          { key: "value", label: "lab.field.value", shown: false },
+          { key: "range", label: "lab.field.range", shown: true },
+        ],
+      },
+      ...FIELD_BLOCKS.slice(1),
+    ];
+    expect(sentActions(app)).toEqual([
+      { name: "lab.layout.save", sourceComponentId: "root", context: { blocks: saved, version: 4 } },
+      { name: "screen:lab.reports", sourceComponentId: "root", context: {} },
+    ]);
+  });
+
+  test("reset brings back the model fields", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages("s_ar_resetfields", [ARRANGE], { layout: { blocks: FIELD_BLOCKS, version: 4 } }),
+        WORDS,
+      ),
+    );
+    await app.press("id:s_ar_resetfields:root:item:0:fold");
+    await app.press("id:s_ar_resetfields:root:item:0:field:0:down");
+    expect(inOrder(app.texts(), ["Unit", "Value", "Range"])).toBe(true);
+    await app.press("id:s_ar_resetfields:root:reset");
+    expect(inOrder(app.texts(), ["Value", "Unit", "Range"])).toBe(true);
+    expect(app.accessibility("id:s_ar_resetfields:root:item:0:field:0:shown")?.checked).toBe("true");
+  });
+
+  test("a hidden item draws no fold even when it has fields", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        surfaceMessages("s_ar_hidden", [ARRANGE], { layout: { blocks: FIELD_BLOCKS, version: 4 } }),
+        WORDS,
+      ),
+    );
+    expect(app.shows("id:s_ar_hidden:root:item:3:fold")).toBe(false);
   });
 });

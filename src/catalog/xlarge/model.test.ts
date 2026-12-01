@@ -11,9 +11,13 @@ import {
   boardMoveBody,
   arrangeContext,
   arrangeField,
+  arrangeFieldRows,
+  arrangeFieldsSummary,
   arrangeMoved,
   arrangeRows,
   arrangeText,
+  moveArrangeField,
+  setArrangeFieldShown,
   askStep,
   buttonVariant,
   moveItem,
@@ -1025,7 +1029,13 @@ describe("Arrange helpers", () => {
     expect(items).toEqual(["a", "b"]);
   });
 
-  const WORDS: Record<string, string> = { "lab.block.header": "Header", "lab.block.note": "Note" };
+  const WORDS: Record<string, string> = {
+    "lab.block.header": "Header",
+    "lab.block.note": "Note",
+    "lab.field.value": "Value",
+    "lab.field.unit": "Unit",
+    "lab.field.range": "Range",
+  };
   const say = (code: string): string => WORDS[code] ?? code;
 
   test("arrangeText shows the translated label, else the key or kind", () => {
@@ -1107,6 +1117,81 @@ describe("Arrange helpers", () => {
   test("arrangeMoved fills name, place and count", () => {
     expect(arrangeMoved("{name} moved to {at} of {count}", "Note", 2, 5)).toBe("Note moved to 2 of 5");
     expect(arrangeMoved("{at}/{count}: {name} {name}", "X", 1, 1)).toBe("1/1: X X");
+  });
+
+  test("arrangeFieldRows translates each label, keys it and marks shown and kept", () => {
+    const fields = arrangeFieldRows(
+      {
+        fields: [
+          { key: "value", label: "lab.field.value", shown: true },
+          { key: "unit", label: "lab.field.unit", shown: false, kept: true },
+          { label: "lab.field.range" },
+        ],
+      },
+      say,
+    );
+    expect(fields.map((field) => field.key)).toEqual(["value", "unit", "2"]);
+    expect(fields.map((field) => field.text)).toEqual(["Value", "Unit", "Range"]);
+    expect(fields.map((field) => field.shown)).toEqual([true, false, true]);
+    expect(fields.map((field) => field.kept)).toEqual([false, true, false]);
+    expect(arrangeFieldRows({}, say)).toEqual([]);
+    expect(arrangeFieldRows("plain", say)).toEqual([]);
+    expect(arrangeFieldRows({ fields: "x" }, say)).toEqual([]);
+  });
+
+  test("arrangeFieldsSummary counts shown, or says inside when every field is kept", () => {
+    const mixed = arrangeFieldRows(
+      {
+        fields: [
+          { key: "a", label: "lab.field.value", shown: true },
+          { key: "b", label: "lab.field.unit", shown: false },
+          { key: "c", label: "lab.field.range" },
+        ],
+      },
+      say,
+    );
+    expect(arrangeFieldsSummary("Header", mixed)).toEqual({
+      code: "arrange.fields",
+      params: { name: "Header", shown: 2, count: 3 },
+    });
+    const kept = arrangeFieldRows(
+      {
+        fields: [
+          { key: "a", shown: true, kept: true },
+          { key: "b", shown: false, kept: true },
+        ],
+      },
+      say,
+    );
+    expect(arrangeFieldsSummary("Header", kept)).toEqual({
+      code: "arrange.inside",
+      params: { count: 2 },
+    });
+    expect(arrangeFieldsSummary("Header", [])).toBe(undefined);
+  });
+
+  test("moveArrangeField reorders one item fields and leaves the item as it came", () => {
+    const item = { kind: "header", fields: [{ key: "a" }, { key: "b" }, { key: "c" }] };
+    expect(moveArrangeField(item, 0, 2)).toEqual({
+      kind: "header",
+      fields: [{ key: "b" }, { key: "c" }, { key: "a" }],
+    });
+    expect(moveArrangeField(item, 0, 9)).toEqual(item);
+    expect(moveArrangeField({ kind: "plain" }, 0, 1)).toEqual({ kind: "plain" });
+    expect(item.fields.map((field) => field.key)).toEqual(["a", "b", "c"]);
+  });
+
+  test("setArrangeFieldShown flips one field shown and leaves the item as it came", () => {
+    const item = {
+      kind: "header",
+      fields: [{ key: "a", shown: true }, { key: "b", shown: true, kept: true }, "raw"],
+    };
+    expect(setArrangeFieldShown(item, 0, false)).toEqual({
+      kind: "header",
+      fields: [{ key: "a", shown: false }, { key: "b", shown: true, kept: true }, "raw"],
+    });
+    expect(setArrangeFieldShown({ kind: "plain" }, 0, false)).toEqual({ kind: "plain" });
+    expect(item.fields[0]).toEqual({ key: "a", shown: true });
   });
 });
 

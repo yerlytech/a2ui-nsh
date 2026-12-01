@@ -4,8 +4,16 @@
  * Puts the `items` the data model holds in a new order, as xlarge's
  * lab-report layout does (`items = "/layout/blocks"`, `field = "blocks"`).
  * Items are `{ key?, kind, label, shown, kept?, removable?, text?, fields? }`
- * (`arrangeRows`; `fields` is not read). Each row shows its translated
- * `label` with a move-up and a move-down button, a shown toggle (not for a
+ * (`arrangeRows`). A shown item with `fields` folds them: its fold button
+ * (closed by default; `arrange.inside` with the count when every field is
+ * `kept`, else `arrange.fields` with the name, shown and count) opens an
+ * ordered list. A `kept` field is its translated label as plain text; any
+ * other is a checkbox named by it, toggling `shown`. Each field has move up
+ * and move down buttons (`arrange.move_up` / `arrange.move_down`), disabled
+ * at the ends, and a field move is announced with the item words. Which
+ * items are unfolded survives a field move or toggle. Each row shows its
+ * translated `label` with a move-up and a move-down button, a shown toggle
+ * (not for a
  * `kept` item), a text box when the item has `text`, and a remove button
  * when it is `removable`. All are plain controls, so the keyboard reaches and
  * presses them on every target (Tab, then Enter or Space), the terminal
@@ -41,13 +49,18 @@ import { FormDraftContext, type ResolvedXlargeOptions } from "./context";
 import {
   arrangeContext,
   arrangeField,
+  arrangeFieldsSummary,
   arrangeMoved,
   arrangeRows,
   askStep,
+  messageText,
+  moveArrangeField,
   moveItem,
   newArrangeItem,
   patchArrangeItem,
   screenAction,
+  setArrangeFieldShown,
+  type ArrangeFieldRow,
 } from "./model";
 
 const MOVE_BUTTON =
@@ -104,6 +117,8 @@ export function createXlargeArrange(
     const reset = computed(() => unwrapOptionalString(resetProp()));
     const asking = signal<Pending | undefined>(undefined);
     const sending = signal(false);
+    // Which items are unfolded, by item key, so it survives a field move.
+    const unfolded = signal<ReadonlySet<string>>(new Set<string>());
 
     const tell = (index: number): void => {
       const list = rows();
@@ -111,6 +126,42 @@ export function createXlargeArrange(
       if (row !== undefined) {
         options.announce(arrangeMoved(options.movedText, row.text, index + 1, list.length));
       }
+    };
+
+    const changeItem = (index: number, change: (item: unknown) => unknown): void => {
+      local.set(items().map((item, at) => (at === index ? change(item) : item)));
+    };
+
+    const toggleFold = (key: string): void => {
+      const next = new Set(unfolded());
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      unfolded.set(next);
+    };
+
+    const moveField = (
+      itemIndex: number,
+      fields: readonly ArrangeFieldRow[],
+      from: number,
+      to: number,
+    ): void => {
+      const field = fields[from];
+      changeItem(itemIndex, (item) => moveArrangeField(item, from, to));
+      if (field !== undefined) {
+        options.announce(arrangeMoved(options.movedText, field.text, to + 1, fields.length));
+      }
+    };
+
+    const toggleField = (itemIndex: number, index: number, shown: boolean): void => {
+      changeItem(itemIndex, (item) => setArrangeFieldShown(item, index, shown));
+    };
+
+    const foldText = (name: string, fields: readonly ArrangeFieldRow[]): string => {
+      const summary = arrangeFieldsSummary(name, fields);
+      return summary === undefined ? "" : messageText(summary.code, summary.params, options.translate);
     };
 
     const move = (from: number, to: number): void => {
@@ -236,6 +287,70 @@ export function createXlargeArrange(
                     </Button>
                   </If>
                 </View>
+                <If when={row().shown && row().fields.length > 0}>
+                  <View class="gap-1">
+                    <Button
+                      testID={`${props.testId}:item:${row().index}:fold`}
+                      accessibilityState={{ expanded: unfolded().has(row().key) }}
+                      disabled={sending()}
+                      class={BUTTON_CLASS.secondary}
+                      onPress={() => toggleFold(row().key)}
+                    >
+                      <Text class={BUTTON_TEXT_CLASS.secondary}>{foldText(row().text, row().fields)}</Text>
+                    </Button>
+                    <If when={unfolded().has(row().key)}>
+                      <View
+                        testID={`${props.testId}:item:${row().index}:fields`}
+                        role="list"
+                        class="gap-1"
+                      >
+                        <Each of={row().fields} key="key">
+                          {(field) => (
+                            <View
+                              testID={`${props.testId}:item:${row().index}:field:${field().index}`}
+                              class="min-h-[36px] flex-row flex-wrap items-center gap-2 rounded-(--radius) border border-border bg-secondary px-2 py-1"
+                            >
+                              <If when={field().kept}>
+                                <Text class="flex-1 text-sm text-foreground">{field().text}</Text>
+                              </If>
+                              <If when={!field().kept}>
+                                <Checkbox
+                                  testID={`${props.testId}:item:${row().index}:field:${field().index}:shown`}
+                                  checked={field().shown}
+                                  accessibilityLabel={field().text}
+                                  disabled={sending()}
+                                  class="min-h-[36px] flex-1 flex-row items-center gap-2 focus-visible:outline-2"
+                                  indicatorClass="h-5 w-5 items-center justify-center rounded border border-input bg-background checked:border-primary checked:bg-primary"
+                                  onChange={(event) => toggleField(row().index, field().index, event.checked)}
+                                >
+                                  <Text class="text-sm text-foreground">{field().text}</Text>
+                                </Checkbox>
+                              </If>
+                              <Button
+                                testID={`${props.testId}:item:${row().index}:field:${field().index}:up`}
+                                accessibilityLabel={messageText("arrange.move_up", { name: field().text }, options.translate)}
+                                disabled={field().index === 0 || sending()}
+                                class={MOVE_BUTTON}
+                                onPress={() => moveField(row().index, row().fields, field().index, field().index - 1)}
+                              >
+                                <Text class="text-sm text-secondary-foreground">↑</Text>
+                              </Button>
+                              <Button
+                                testID={`${props.testId}:item:${row().index}:field:${field().index}:down`}
+                                accessibilityLabel={messageText("arrange.move_down", { name: field().text }, options.translate)}
+                                disabled={field().index === row().fields.length - 1 || sending()}
+                                class={MOVE_BUTTON}
+                                onPress={() => moveField(row().index, row().fields, field().index, field().index + 1)}
+                              >
+                                <Text class="text-sm text-secondary-foreground">↓</Text>
+                              </Button>
+                            </View>
+                          )}
+                        </Each>
+                      </View>
+                    </If>
+                  </View>
+                </If>
                 <If when={row().note !== undefined}>
                   <Input
                     testID={`${props.testId}:item:${row().index}:text`}

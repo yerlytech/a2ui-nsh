@@ -162,7 +162,16 @@ describe("xlarge Wizard, Steps and Arrange fixtures", () => {
           blocks: [
             { kind: "patient", label: "lab.block.patient", shown: true },
             { kind: "header", label: "lab.block.header", shown: true, kept: true },
-            { kind: "results", label: "lab.block.results", shown: true, fields: ["value", "unit", "range"] },
+            {
+              kind: "results",
+              label: "lab.block.results",
+              shown: true,
+              fields: [
+                { key: "value", label: "lab.field.value", shown: true },
+                { key: "unit", label: "lab.field.unit", shown: true, kept: true },
+                { key: "range", label: "lab.field.range", shown: false },
+              ],
+            },
             { key: "note-1", kind: "note", label: "lab.block.note", shown: true, removable: true, text: "Fasting" },
             { kind: "note", label: "lab.block.note", shown: true, removable: true, text: "" },
           ],
