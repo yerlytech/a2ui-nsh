@@ -66,6 +66,50 @@ export function fieldControl(input: unknown): FieldControl {
   }
 }
 
+/** The words `Field.autofill` may name, as xlarge reads them. */
+export type FieldAutofill =
+  | "username"
+  | "current-password"
+  | "new-password"
+  | "one-time-code";
+
+/**
+ * A known `Field.autofill` word, or `undefined` for anything else,
+ * including nothing: an unknown word adds no hint, as xlarge says nothing.
+ */
+export function autofillOf(autofill: unknown): FieldAutofill | undefined {
+  switch (autofill) {
+    case "username":
+    case "current-password":
+    case "new-password":
+    case "one-time-code":
+      return autofill;
+    default:
+      return undefined;
+  }
+}
+
+/** The keyboard of an `Input`. */
+export type FieldKeyboard = "default" | "decimal-pad" | "email-address";
+
+/**
+ * The keyboard of the `Input`: `one-time-code` asks for the decimal keypad
+ * whatever `input` is, as xlarge does; otherwise `number` and `email` keep
+ * the keyboards they had.
+ */
+export function fieldKeyboardType(
+  control: FieldControl,
+  autofill: FieldAutofill | undefined,
+): FieldKeyboard {
+  if (autofill === "one-time-code" || control === "number") {
+    return "decimal-pad";
+  }
+  if (control === "email") {
+    return "email-address";
+  }
+  return "default";
+}
+
 /** One choice a select field offers. */
 export interface FieldOption {
   readonly value: string;

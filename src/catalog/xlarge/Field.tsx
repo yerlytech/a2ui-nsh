@@ -9,7 +9,8 @@
  * and a checkbox per row under `/<from>` (`records`, the chosen `value` keys in
  * row order). `labelParams` fills the translated label. A text field with
  * `suggest` asks that action after a pause and lists its answer to pick or
- * ignore. Unknown inputs draw as text.
+ * ignore. `autofill` maps a known word to the Input `autoComplete`, and
+ * `one-time-code` also asks for the decimal keypad. Unknown inputs draw as text.
  * `when` (a data binding) hides the field as `guardShown` says, and a
  * hidden field's draft value is dropped, so it is not sent with the
  * enclosing `Form`.
@@ -37,7 +38,9 @@ import {
   SUGGEST_LIMIT,
   SUGGEST_PAUSE_MS,
   actionContext,
+  autofillOf,
   fieldControl,
+  fieldKeyboardType,
   fieldOptions,
   guardShown,
   isBlank,
@@ -63,6 +66,7 @@ export function createXlargeField(
 
     const fieldProp = props.bridge.prop("field");
     const inputProp = props.bridge.prop("input");
+    const autofillProp = props.bridge.prop("autofill");
     const labelProp = props.bridge.prop("label");
     const labelParamsProp = props.bridge.prop("labelParams");
     const exampleProp = props.bridge.prop("example");
@@ -80,6 +84,7 @@ export function createXlargeField(
     const name = computed(() => asText(fieldProp()));
     const shown = computed(() => guardShown(readGuard(whenProp()), undefined));
     const control = computed(() => fieldControl(inputProp()));
+    const autofill = computed(() => autofillOf(autofillProp()));
     const label = computed(() => {
       const code = unwrapOptionalString(labelProp());
       if (code === undefined) {
@@ -248,15 +253,9 @@ export function createXlargeField(
       draft.set(name(), ordered);
     };
 
-    const keyboardType = computed<KeyboardType>(() => {
-      if (control() === "number") {
-        return "decimal-pad";
-      }
-      if (control() === "email") {
-        return "email-address";
-      }
-      return "default";
-    });
+    const keyboardType = computed<KeyboardType>(() =>
+      fieldKeyboardType(control(), autofill()),
+    );
 
     const borderClass = computed(() =>
       error() !== undefined ? "border-destructive" : "border-input focus:border-primary",
@@ -418,6 +417,7 @@ export function createXlargeField(
               }
               multiline={control() === "multiline"}
               masked={control() === "password"}
+              autoComplete={autofill()}
               keyboardType={keyboardType()}
               autoCapitalize={control() === "email" || control() === "password" ? "none" : undefined}
               autoCorrect={control() === "email" || control() === "password" ? false : undefined}

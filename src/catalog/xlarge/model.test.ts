@@ -50,8 +50,10 @@ import {
   metricText,
   detailEditContext,
   sameValue,
+  autofillOf,
   fieldControl,
   fieldOptions,
+  fieldKeyboardType,
   fillParams,
   formatAmount,
   formatCell,
@@ -153,6 +155,30 @@ describe("xlarge catalog model", () => {
     expect(fieldControl("records")).toBe("records");
     expect(fieldControl("barcode")).toBe("text");
     expect(fieldControl(undefined)).toBe("text");
+  });
+
+  test("each known autofill word is the Input hint", () => {
+    expect(autofillOf("username")).toBe("username");
+    expect(autofillOf("current-password")).toBe("current-password");
+    expect(autofillOf("new-password")).toBe("new-password");
+    expect(autofillOf("one-time-code")).toBe("one-time-code");
+  });
+
+  test("an unknown or absent autofill word adds no hint", () => {
+    expect(autofillOf("email")).toBeUndefined();
+    expect(autofillOf("Username")).toBeUndefined();
+    expect(autofillOf("")).toBeUndefined();
+    expect(autofillOf(undefined)).toBeUndefined();
+    expect(autofillOf(null)).toBeUndefined();
+  });
+
+  test("one-time-code gets the number keypad whatever the input", () => {
+    expect(fieldKeyboardType("text", "one-time-code")).toBe("decimal-pad");
+    expect(fieldKeyboardType("multiline", "one-time-code")).toBe("decimal-pad");
+    expect(fieldKeyboardType("email", "one-time-code")).toBe("decimal-pad");
+    expect(fieldKeyboardType("number", undefined)).toBe("decimal-pad");
+    expect(fieldKeyboardType("email", "username")).toBe("email-address");
+    expect(fieldKeyboardType("text", "username")).toBe("default");
   });
 
   test("choice options translate through optionPrefix", () => {

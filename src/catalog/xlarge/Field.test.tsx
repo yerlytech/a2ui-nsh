@@ -18,8 +18,10 @@ const WORDS = {
   "f.note": "Note",
   "f.at": "At",
   "f.contact": "Contact",
+  "f.code": "Code",
   "f.named": "Deal for {name}",
   "ex.name": "e.g. Forklift fleet",
+  "ex.code": "e.g. 123456",
   "st.open": "Open",
   "st.closed": "Closed",
 };
@@ -695,6 +697,87 @@ describe("xlarge catalog Field", () => {
     await app.press("id:s_fld_no_when:root:submit");
     expect(sentActions(app)).toEqual([
       { name: "save", sourceComponentId: "root", context: { title: "Fleet" } },
+    ]);
+  });
+
+  test("every known autofill word draws an editable field", async () => {
+    const words = ["username", "current-password", "new-password", "one-time-code"] as const;
+    const fields = words.map((word, index) => ({
+      id: `f${index}`,
+      component: "Field",
+      field: `f${index}`,
+      input: "text",
+      label: "f.name",
+      autofill: word,
+    }));
+    const app = await open(
+      HARNESS,
+      harnessOptions(fieldForm("s_fld_autofill_known", fields), WORDS),
+    );
+    expect(reportedErrors(app)).toEqual([]);
+    await app.type("id:s_fld_autofill_known:f0", "ada");
+    await app.type("id:s_fld_autofill_known:f1", "one");
+    await app.type("id:s_fld_autofill_known:f2", "two");
+    await app.type("id:s_fld_autofill_known:f3", "007");
+    await app.press("id:s_fld_autofill_known:root:submit");
+    expect(sentActions(app)).toEqual([
+      {
+        name: "save",
+        sourceComponentId: "root",
+        context: { f0: "ada", f1: "one", f2: "two", f3: "007" },
+      },
+    ]);
+  });
+
+  test("one-time-code keeps the typed code as text, leading zeros included", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        fieldForm("s_fld_otp", [
+          {
+            id: "code",
+            component: "Field",
+            field: "code",
+            input: "text",
+            label: "f.code",
+            autofill: "one-time-code",
+            example: "ex.code",
+          },
+        ]),
+        WORDS,
+      ),
+    );
+    expect(reportedErrors(app)).toEqual([]);
+    await app.type("id:s_fld_otp:code", "007123");
+    expect(app.value("id:s_fld_otp:code")).toBe("007123");
+    await app.press("id:s_fld_otp:root:submit");
+    expect(sentActions(app)).toEqual([
+      { name: "save", sourceComponentId: "root", context: { code: "007123" } },
+    ]);
+  });
+
+  test("an unknown or absent autofill word draws today's Input unchanged", async () => {
+    const app = await open(
+      HARNESS,
+      harnessOptions(
+        fieldForm("s_fld_autofill_other", [
+          { id: "owner", component: "Field", field: "owner", input: "text", label: "f.owner", autofill: "email" },
+          { id: "name", component: "Field", field: "name", input: "text", label: "f.name" },
+        ]),
+        WORDS,
+      ),
+    );
+    expect(reportedErrors(app)).toEqual([]);
+    expect(app.texts()).toEqual(["Owner", "Name", "Save"]);
+    await app.type("id:s_fld_autofill_other:owner", "Ada");
+    await app.type("id:s_fld_autofill_other:name", "Fleet");
+    await app.press("id:s_fld_autofill_other:root:submit");
+    expect(sentActions(app)).toEqual([
+      {
+        name: "save",
+        sourceComponentId: "root",
+        context: { owner: "Ada", name: "Fleet" },
+      },
     ]);
   });
 });
