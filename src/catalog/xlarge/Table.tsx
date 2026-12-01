@@ -15,6 +15,8 @@
  * `boardFirst` is true); cards open their row and keyboard-reachable column
  * choices send `move`, then refresh the current screen. A bound `cards`
  * property instead draws the bound `board` dashboard, including its drop action.
+ * With the literal `build: "dashboards.save"`, the dashboard builder draws
+ * above the rows or cards and saves the cards it adds.
  */
 
 import { Text, View, computed, effect, signal, type JSX } from "nsh";
@@ -40,6 +42,7 @@ import { XlargeBoard } from "./Board";
 import { toneColor } from "./Chart";
 import { readGuard, type ResolvedXlargeOptions } from "./context";
 import { XlargeDashboard } from "./Dashboard";
+import { XlargeDashboardBuild } from "./DashboardBuild";
 import {
   appendUnit,
   boardMoveBody,
@@ -79,6 +82,7 @@ export function createXlargeTable(
     const rowsProp = props.bridge.prop("rows");
     const cardsProp = props.bridge.prop("cards");
     const boardProp = props.bridge.prop("board");
+    const buildProp = props.bridge.prop("build");
     const columnsProp = props.bridge.prop("columns");
     const titleProp = props.bridge.prop("title");
     const rowActionProp = props.bridge.prop("rowAction");
@@ -253,6 +257,9 @@ export function createXlargeTable(
     return (
       <If when={shown()}>
       <View testID={`${props.testId}:container`} class="gap-2">
+        <If when={buildProp() === "dashboards.save"}>
+          <XlargeDashboardBuild table={props} options={options} />
+        </If>
         <If when={dashboard()}>
           <XlargeDashboard
             table={props}
