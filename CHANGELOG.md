@@ -58,6 +58,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Runs on `nsh` 0.9.0 (was 0.7.2): every pin, install line, CI workflow,
+  docs, and source version comments move to 0.9.0, and `docs/upstream.toml`
+  records it measured on `nsh` 0.9.0 (24aaed6), 2026-12-16. The measured
+  `nsh` gaps in `docs/architecture.md` are re-checked on 0.9.0:
+  `ComponentHostProps` now carries the view accessibility props and the
+  headless probe shows a host keeps description and hidden (the transparent
+  wrapper stays unchanged); the host-only `application` startup warning is
+  gone; `Video` has a `poster` prop (the `<Image>` overlay stays);
+  `nsh package --target tui` now exists (not run); and the QuickJS `Intl`,
+  `DatePicker`/`TimeField` ISO values, horizontal `List`, press-bubbling,
+  `Slider` step, icons, `TextView` Markdown, TUI cells, web and phone gaps
+  keep their recorded status. The two 0.9 test failures are fixed: the
+  measured host accessibility probe expects the props kept, and the xlarge
+  `Field` empty-`optionsAt` test closes each empty `Select` listbox with
+  Escape (0.9 opens an empty listbox that covers the triggers); both keep
+  their checks. README now lists all 22 registered xlarge components (13
+  before). `just test` (134 test files, 1914 tests) and `just build` pass;
+  `just check` (TypeScript 7 download), `just conformance` (absent
+  `google/A2UI` checkout), and the TUI/Web/phone target suites could not run
+  here, as recorded in `docs/conformance.md`.
 - Runs on `nsh` 0.7.2 (was 0.7.1): every pin, the install line, and CI
   move to 0.7.2. The measured `nsh` gaps in `docs/architecture.md` are
   re-checked on 0.7.2; the two changes expected for this move (a `Video`

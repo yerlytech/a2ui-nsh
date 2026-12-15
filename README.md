@@ -6,7 +6,7 @@ The project includes a zero-dependency TypeScript protocol core, an `nsh` signal
 
 ## Status
 
-Version 0.1.0 implements A2UI 1.0 against `nsh` 0.7.2. Headless tests, the pinned Google A2UI C1–C6 conformance suites, and automated macOS, TUI, and Web/WASM checks pass. The conformance scope and documented skips are listed in [`docs/conformance.md`](docs/conformance.md).
+Version 0.1.0 implements A2UI 1.0 against `nsh` 0.9.0. Headless tests, the pinned Google A2UI C1–C6 conformance suites, and automated macOS, TUI, and Web/WASM checks pass. The conformance scope and documented skips are listed in [`docs/conformance.md`](docs/conformance.md).
 
 Verification currently covers macOS AppKit, terminal TUI, Web/WASM, the iOS simulator, and the Android emulator. The phone trial in [`examples/xl-phones/`](examples/xl-phones/) is the first iOS/Android check; other platforms supported by `nsh` are not verified by this project.
 
@@ -24,11 +24,12 @@ The protocol core also implements the 14 standard Basic Catalog functions and `@
 ## xlarge catalog components
 
 xlarge, an ERP, sends its screens against its own A2UI 1.0 catalog
-(`tech.yerly.xlarge/v1`). `src/catalog/xlarge/` draws 13 of its 22
+(`tech.yerly.xlarge/v1`). `src/catalog/xlarge/` draws all 22 of its
 components: the four its `crm.deals` screen uses (`Card`, `Field`, `Form`,
-`Table`) and `Text`, `Toast`, `Refusal`, `Image`, `QrCode`, `Columns`,
-`Detail`, `Metric`, and `ChequeLeaf`. Register them
-with `registerXlargeCatalogComponents(registry, { translate })` and register
+`Table`) and `Text`, `Toast`, `Refusal`, `Image`, `QrCode`, `Button`,
+`Confirm`, `Preview`, `Columns`, `Detail`, `Metric`, `ChequeLeaf`,
+`Wizard`, `Steps`, `Arrange`, `Chart`, `Calendar`, and `Conversation`.
+Register them with `registerXlargeCatalogComponents(registry, { translate })` and register
 xlarge's catalog definition on the store. A host can call the exported pure
 `xlargePageTitle(root, model, translate)` function to name its navigation title
 as xlarge's web client does: a non-empty value at the root's `heading` path wins
@@ -61,7 +62,7 @@ Known limits:
 
 Prerequisites:
 
-- [`nsh` 0.7.2](https://github.com/longbridge/nsh)
+- [`nsh` 0.9.0](https://github.com/longbridge/nsh)
 - [`just`](https://github.com/casey/just) 1.29.0 or newer
 - Git, to fetch the external A2UI conformance suites
 
@@ -70,7 +71,7 @@ No Node.js or npm packages are required.
 Install the pinned `nsh` release on macOS or Linux using the official installer:
 
 ```bash
-curl -fsSL https://nsh.dev/install.sh | NSH_VERSION=v0.7.2 sh
+curl -fsSL https://nsh.dev/install.sh | NSH_VERSION=v0.9.0 sh
 ```
 
 For TUI, Web, iOS and Android development, install the corresponding runtimes once:
@@ -91,7 +92,7 @@ compatible with this repository's Apache-2.0 license:
 
 | Tool | Version | Role | License |
 |---|---|---|---|
-| [`nsh`](https://github.com/longbridge/nsh) | 0.7.2 (pinned) | Native runtime, TSX toolchain, and test runners | Apache-2.0 |
+| [`nsh`](https://github.com/longbridge/nsh) | 0.9.0 (pinned) | Native runtime, TSX toolchain, and test runners | Apache-2.0 |
 | [`just`](https://github.com/casey/just) | 1.29.0 or newer | Task recipes | CC0-1.0 |
 | [`gitleaks`](https://github.com/gitleaks/gitleaks) | 8.30.1 (pinned) | Secret scanning through the pre-commit hook | MIT |
 | [`jq`](https://github.com/jqlang/jq) | 1.8.2 (tested) | JSON checks in the TUI test recipe | MIT |

@@ -27,6 +27,21 @@ just conformance /path/to/google-A2UI
 
 Last measured on `nsh 0.7.2 (0c29b5e)` against `google/A2UI` `36725ee` (2026-11-27): **28/28 test suites pass** (`715` upstream cases passed, `0` failed, `51` documented skips across 30 YAML files, `0` adapter conformance skips, plus capability-sandbox denial tests). Following `MessageProcessor.addCatalog` added `core/add_catalog.yaml` (3 cases) to the run, which passed 27/27 suites and `712` cases before. Against the previous pin `496df0e` the same run passed `705` cases; the 7 new ones are in `core/rpc_functions.yaml` (33 → 40). See [`google/A2UI` `36725ee`](#googlea2ui-36725ee-measured-2026-11-27).
 
+## Results on `nsh 0.9.0` (2026-12-16, macOS arm64)
+
+| Check | Result |
+|---|---|
+| `just lint` (`just check`) | Not run: `nsh check` downloads TypeScript 7.0.2 from the npm registry, and the download was refused in this environment (no local compiler is installed) |
+| `just test` | Pass: 134 test files, 1914 tests (1914 passed, 0 failed) |
+| `just conformance` | Not run: the pinned `google/A2UI` checkout (`target/refs/google-A2UI`) is absent and network access was refused |
+| `just build` | Pass: library and `examples/erp-customers/` bytecode bundles |
+| `just test-tui` | Not run: the 0.9.0 `tui` runtime is not installed (`nsh component add tui` needs the network) |
+| `just test-web`, `just package-web` | Not run: this run stayed headless (the `web` runtime is installed, but no browser was started) |
+| `just walk-macos` | Not run: it opens the native AppKit host; this run stayed headless |
+| `nsh test ... --target ios` / `--target android` | Not run: no phone runtime or emulator in this environment |
+
+Headless `just test` and `just build` are green on the new pin. `just check` and `just conformance` could not run for the reasons above, and the target/phone checks stayed out of scope here.
+
 ## Results on `nsh 0.7.2` (2026-11-27, macOS arm64)
 
 | Check | Result |
@@ -78,6 +93,25 @@ The pin moved from `496df0e` to `36725ee` (upstream `main` on 2026-11-26, 40 com
 | `MessageProcessor.addCatalog` and `core/add_catalog.yaml` (#3304) | Followed in `src/core/processor.ts`: `addCatalog(catalog)` adds a catalog after the processor is built; `createSurface`, renderer function calls, and `getRendererCapabilities` see it from then on, and a surface created before the call keeps the catalogs it was created with (a component on it naming the added catalog fails with `CATALOG_NOT_FOUND`). A catalog whose ID the processor already holds is refused with `A2uiCatalogError` (`CATALOG_ERROR`, `Catalog already registered: <id>`). The harness (`tests/conformance/c3_processor.suite.ts`) loads each step's `addCatalogPaths` with `Catalog.fromJson` and passes it to `addCatalog`; `core/add_catalog.yaml` passes 3/3 with no skip. Tests: `src/core/processor_add_catalog.test.ts`. |
 | The global depth limit counts from the message root for every value | Followed in `src/core/validator.ts`: a component sits at depth 3; a `createSurface` `dataModel`, an `updateDataModel` `value`, a `createSurface` `metadata`, and an `agentFunctionResponse` `value` sit at depth 2; `callRendererFunction` `callFunction.args` sit at depth 3. The deepest container any of them may hold is at 50; one deeper is refused with `RECURSION_LIMIT_EXCEEDED` at `/dataModel`, `/value`, `/metadata`, or `/callFunction/args`. Scalars are never refused; the limit counts containers. Each nested `@call` in `args` adds two levels, so a message holds at most 23 nested calls with `args` and the JSON limit refuses them before the RPC call depth (32) is reached; that RPC limit stays for calls made through `RpcManager` without a message. No upstream case pins this yet. Tests: `src/core/validator_data_depth.test.ts`, `src/core/validator_message_depth.test.ts`, `src/core/validator.test.ts`. |
 | Agent-side suites (`conformance/agent/*`, Express and Direct JSON), `core/validator_v0_9.yaml`, v0.9.1 schema `$id`s (#3975), and doc wording | Not applicable: `a2ui-nsh` is a v1.0 renderer; the harness reads none of them. |
+
+### `nsh 0.9.0` changes
+
+The v0.8.1 and v0.9.0 release notes could not be fetched here (`gh` could not read its configuration and network access was refused), so this move uses the supplied v0.8.0 notes, the installed 0.9.0 (`24aaed6`) types and the headless suites. Changes that can reach a2ui-nsh:
+
+| Change | a2ui-nsh |
+|---|---|
+| Rust element names match TSX (`Stack`/`Screen`/`Modal` become `NavStack`/`NavPage`/`Dialog`; the old names are gone, and `ops::Dialog` becomes `AlertDialogRequest`) | Not touched: no Rust code or nshm. |
+| `nsh update` and `nsh upgrade` swapped (update updates nshm, upgrade upgrades nsh) | Not touched: no code or docs call either command. |
+| Build checks stricter: the bundler fails on an unresolved import (#3425), `assets!` fails without an assets directory (#3666), and a UI set file without a build path fails (#3873) | Checked: `just build` and `just test` pass on 0.9.0; no `assets!`, UI set file, or unresolved import is used. |
+| `RichEditor` `listMarker` split into `bulletMarker` and `orderedMarker` classes and styles | Not touched: `src/catalog/xlarge/FieldHtml.tsx` uses `RichEditor` without list classes or styles; `FieldHtml.test.tsx` passes. |
+| `ios:` classes no longer apply on desktops | Not touched: no `ios:` class is used in the repository. |
+| Sign-in sessions moved to `nsh-oauth2`; `SegmentedControl`, `Switch` and `DateTimePicker` left `nsh/mobile`; `Share` moved to `nsh-extra` | Not touched: no `auth_session`, `open_auth_session`, `Command::AuthSession`, `nsh/mobile` controls, or `Share` are used. |
+| An app without `<Window>` scenes quits when its window closes on macOS unless `application.quitMode` is set | Not touched by the headless suites; no `<Window>` or `quitMode` is used. `just walk-macos` was not run. |
+| Leaner feature gates: the native global `WebSocket` needs the `websocket` feature and Rust-only builds drop `nsh-updater` | Not touched: no `WebSocket` or native updater module is used. |
+| `ComponentHostProps` now includes the view accessibility props, and `ButtonProps` takes them directly (#3408) | Touched: `src/catalog/basic/measured/host_a11y.test.tsx` now asserts a host keeps `accessibilityDescription` and respects `accessibilityElementsHidden`; the transparent `<View>` wrapper stays because removing it is not forced by 0.9.0. |
+| `Video` has a `poster` prop (`VideoHostProps`, #3398) | Not adopted: `BasicVideo` keeps its `<Image>` poster overlay in this move to avoid a behavior change; see architecture gap 13. |
+| `Select` with zero items opens an empty listbox whose popup covers the triggers until Escape closes it | Test-driver difference, not an application bug: xlarge `Field` still passes empty `items`; `Field.test.tsx` closes each empty popup with Escape so both the empty and missing `optionsAt` triggers are still pressed and checked for no options and no errors. |
+| New 0.9 features (`ReadonlyListSource` lists, `TextView` Markdown streaming, `keymap`) | Not adopted in this move; each is left for a separate change. |
 
 ### `nsh 0.7.2` changes
 
