@@ -1,35 +1,30 @@
 /**
  * Headless app entry for the `nsh/base` component-host accessibility probe
- * (`host_a11y.test.tsx`); it draws a host and a plain view with the same
- * `accessibilityDescription`.
- *
- * `Button` is cast because `ComponentHostProps` does not declare the view
- * accessibility props the probe passes it (the gap it measures).
+ * (`host_a11y.test.tsx`); it draws hosts and a plain view with the same
+ * `accessibilityDescription`, one host also hidden from accessibility.
  */
 
-import { mount, type JSX } from "nsh";
+import { mount } from "nsh";
 import { Text, View } from "nsh";
 import { Button } from "nsh/base";
-
-const ButtonWithViewA11y = Button as unknown as (props: {
-  testID?: string;
-  accessibilityLabel?: string;
-  accessibilityDescription?: string;
-  accessibilityElementsHidden?: boolean;
-  children?: JSX.Element;
-}) => JSX.Element;
 
 export function HostA11yProbe() {
   return (
     <View testID="root">
-      <ButtonWithViewA11y
+      <Button
         testID="host"
         accessibilityLabel="Host label"
         accessibilityDescription="Host description"
-        accessibilityElementsHidden={true}
       >
         <Text>Host child</Text>
-      </ButtonWithViewA11y>
+      </Button>
+      <Button
+        testID="hidden-host"
+        accessibilityLabel="Hidden host label"
+        accessibilityElementsHidden={true}
+      >
+        <Text>Hidden host child</Text>
+      </Button>
       <Text
         testID="plain"
         accessibilityLabel="Plain label"
