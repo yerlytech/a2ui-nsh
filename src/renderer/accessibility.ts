@@ -2,11 +2,14 @@
  * Accessibility plumbing from A2UI v1.0 `@accessibility` attributes to
  * Native Shell (`nsh 0.9.0`) views and `nsh/base` wrappers.
  *
- * 1. Since `nsh 0.9.0`, `ComponentHostProps` carries the view accessibility
- *    props (`accessibilityLabel`, `accessibilityDescription`,
- *    `accessibilityElementsHidden`, `role`, `accessibilityLiveRegion`), and
- *    `measured/host_a11y.test.tsx` shows a host keeps them. The transparent
- *    `<View>` wrappers stay in this move to avoid changing behavior.
+ * 1. The view accessibility keys (`accessibilityLabel`,
+ *    `accessibilityDescription`, `accessibilityElementsHidden`, `role`,
+ *    `accessibilityLiveRegion`) already exist in `nsh 0.8.0`, and
+ *    `ComponentHostProps` carries them in `nsh 0.9.0`.
+ *    `measured/host_a11y.test.tsx` checks only the default role, label,
+ *    description and hiding of a `Button`; it never sets a custom role or
+ *    live region. The transparent `<View>` wrappers stay in this move to
+ *    avoid changing behavior.
  * 2. Since `nsh 0.7.0` (#2816) the plain `accessibilityLiveRegion` view prop is
  *    read by the screen reader on Android, macOS, Windows, Linux and the web.
  *    iOS and the terminal still have no live regions, so there (and only there)
