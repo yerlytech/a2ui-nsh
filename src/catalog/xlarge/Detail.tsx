@@ -22,7 +22,7 @@
  * `when` and `unless` (data bindings) hide it as `guardShown` says.
  */
 
-import { Text, View, computed, signal, type JSX, type Signal } from "nsh";
+import { Text, View, computed, effect, signal, type JSX, type Signal } from "nsh";
 import { Button } from "nsh/base";
 import {
   unwrapBinding,
@@ -34,7 +34,9 @@ import { BUTTON_CLASS, BUTTON_TEXT_CLASS, sendXlargeAction } from "./ask";
 import { toneColor } from "./Chart";
 import {
   FormDraftContext,
+  checkFields,
   createFormDraft,
+  isNumberInput,
   readGuard,
   type FormDraft,
   type ResolvedXlargeOptions,
@@ -45,7 +47,6 @@ import {
   detailEntries,
   fieldControl,
   guardShown,
-  missingRequired,
   sameValue,
   type DetailEntry,
 } from "./model";
@@ -114,6 +115,8 @@ function offersChoices(spec: Readonly<Record<string, unknown>>): boolean {
 /** The one Detail row being corrected, its local draft, and the Field it draws. */
 interface OpenEdit {
   readonly entry: DetailEntry;
+  readonly recordId: unknown;
+  readonly original: unknown;
   readonly draft: FormDraft;
   readonly spec: Readonly<Record<string, unknown>>;
   readonly bridge: A2uiComponentProps["bridge"];
@@ -155,6 +158,23 @@ export function createXlargeDetail(
         : undefined;
     };
 
+    const recordId = () => {
+      const data = record();
+      return isRecord(data) ? data["id"] : undefined;
+    };
+
+    if (options.numberEdit) {
+      effect(() => {
+        const open = openEdit();
+        if (
+          open && isNumberInput(open.spec["input"]) &&
+          (recordId() !== open.recordId || held(open.entry) !== open.original)
+        ) {
+          openEdit.set(null);
+        }
+      });
+    }
+
     const begin = (entry: DetailEntry): void => {
       if (entry.edit === undefined) {
         return;
@@ -179,8 +199,9 @@ export function createXlargeDetail(
         spec["input"] = "text";
       }
       const draft = createFormDraft();
-      draft.set(entry.edit.field, held(entry));
-      openEdit.set({ entry, draft, spec, bridge: fieldBridge(spec) });
+      const original = held(entry);
+      draft.set(entry.edit.field, original);
+      openEdit.set({ entry, recordId: recordId(), original, draft, spec, bridge: fieldBridge(spec) });
     };
 
     const save = async (): Promise<void> => {
@@ -196,7 +217,8 @@ export function createXlargeDetail(
       }
       const name = open.entry.edit.field;
       const checks = open.spec["checks"];
-      const missing = missingRequired(
+      const checked = checkFields(
+        open.draft,
         [
           {
             name,
@@ -205,15 +227,11 @@ export function createXlargeDetail(
             flag: fieldControl(open.spec["input"]) === "flag",
           },
         ],
-        open.draft.values(),
+        options.requiredMessage,
       );
-      if (missing.length > 0) {
-        open.draft.errors.set({ [name]: options.requiredMessage });
-        return;
-      }
-      open.draft.errors.set({});
+      if (!checked) return;
       const submitted = open.draft.values();
-      const value = submitted[name];
+      const value = checked.values[name];
       if (sameValue(value, held(open.entry))) {
         openEdit.set(null);
         return;
