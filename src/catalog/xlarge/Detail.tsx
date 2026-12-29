@@ -116,7 +116,6 @@ function offersChoices(spec: Readonly<Record<string, unknown>>): boolean {
 interface OpenEdit {
   readonly entry: DetailEntry;
   readonly recordId: unknown;
-  readonly original: unknown;
   readonly draft: FormDraft;
   readonly spec: Readonly<Record<string, unknown>>;
   readonly bridge: A2uiComponentProps["bridge"];
@@ -166,10 +165,8 @@ export function createXlargeDetail(
     if (options.numberEdit) {
       effect(() => {
         const open = openEdit();
-        if (
-          open && isNumberInput(open.spec["input"]) &&
-          (recordId() !== open.recordId || held(open.entry) !== open.original)
-        ) {
+        // The same record read again keeps what is typed, as it does without the option.
+        if (open && isNumberInput(open.spec["input"]) && recordId() !== open.recordId) {
           openEdit.set(null);
         }
       });
@@ -199,9 +196,8 @@ export function createXlargeDetail(
         spec["input"] = "text";
       }
       const draft = createFormDraft();
-      const original = held(entry);
-      draft.set(entry.edit.field, original);
-      openEdit.set({ entry, recordId: recordId(), original, draft, spec, bridge: fieldBridge(spec) });
+      draft.set(entry.edit.field, held(entry));
+      openEdit.set({ entry, recordId: recordId(), draft, spec, bridge: fieldBridge(spec) });
     };
 
     const save = async (): Promise<void> => {

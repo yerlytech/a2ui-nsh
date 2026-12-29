@@ -25,7 +25,7 @@ export function readGuard(raw: unknown): Guard {
   return raw === undefined ? undefined : { value: unwrapBinding(raw) };
 }
 
-type NumberInput = "money" | "decimal" | "number";
+export type NumberInput = "money" | "decimal" | "number";
 
 export interface NumberEdit {
   change(text: string): void;
@@ -34,6 +34,9 @@ export interface NumberEdit {
 
 interface NumberFieldEdit {
   readonly edit: NumberEdit;
+  /** The box it was typed in: another of the same name starts its own. */
+  readonly node: object;
+  readonly input: NumberInput;
   readonly dispose?: () => void;
 }
 
@@ -82,8 +85,8 @@ export function createFormDraft(submit?: string): FormDraft {
     numbers,
     ...(submit !== undefined ? { submit } : {}),
     set(name, value, number) {
-      if (number === undefined) forget(name);
-      else numbers.set(name, number);
+      if (numbers.get(name) !== number) forget(name);
+      if (number !== undefined) numbers.set(name, number);
       values.update((prev) => ({ ...prev, [name]: value }));
       if (errors()[name] !== undefined) {
         errors.update((prev) => without(prev, name));

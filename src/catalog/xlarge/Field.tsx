@@ -45,6 +45,7 @@ import {
   isNumberInput,
   readGuard,
   type NumberEdit,
+  type NumberInput,
   type ResolvedXlargeOptions,
 } from "./context";
 import { BUTTON_CLASS, BUTTON_TEXT_CLASS, sendXlargeAction } from "./ask";
@@ -351,10 +352,9 @@ export function createXlargeField(
     });
 
     // The node outlives its box when a wizard changes pages.
-    const trackNumber = (field: string, edit: NumberEdit) => {
+    const trackNumber = (field: string, input: NumberInput, edit: NumberEdit) => {
       const node = props.node;
-      if (node.type !== "Field") return { edit }; // Detail owns its record.
-      const input = inputProp();
+      if (node.type !== "Field") return { edit, node, input }; // Detail owns its record.
       const initial = fallback();
       const remove = () => draft.remove(field);
       const stop = node.onPropsChange((next) => {
@@ -370,6 +370,8 @@ export function createXlargeField(
       const detach = node.onDestroyed(remove);
       return {
         edit,
+        node,
+        input,
         dispose() {
           stop();
           detach();
@@ -380,8 +382,11 @@ export function createXlargeField(
     const enterText = (value: string): void => {
       const field = name();
       const input = inputProp();
+      const before = draft.numbers.get(field);
       const number = options.numberEdit && isNumberInput(input)
-        ? draft.numbers.get(field) ?? trackNumber(field, options.numberEdit(input))
+        ? before?.node === props.node && before.input === input
+          ? before
+          : trackNumber(field, input, options.numberEdit(input))
         : undefined;
       number?.edit.change(value);
       draft.set(field, value, number);

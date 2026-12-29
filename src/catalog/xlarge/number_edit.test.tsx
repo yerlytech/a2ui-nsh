@@ -182,6 +182,35 @@ describe("xlarge numberEdit", () => {
     expect(edits(app).length).toBe(2);
   });
 
+  test("the same record read again keeps the number being typed", async () => {
+    const app = await detail();
+    await app.press(value);
+    await app.clear(edit);
+    await app.type(edit, "1,50");
+    await app.host.send("a2ui.message", {
+      version: "1.0", updateDataModel: { surfaceId: "s", path: "/item", value: { id: "a", amount: "3.00" } },
+    });
+    expect(app.value(edit)).toBe("1,50");
+    await app.press(save);
+    expect(sentActions(app)[0]?.context).toEqual({ id: "a", amount: "1.50" });
+  });
+
+  test("two boxes of one name each start an edit of their own kind", async () => {
+    const app = await open(HARNESS, harnessOptions(surfaceMessages("s", [
+      { id: "root", component: "Form", submit: "save", submitLabel: "Save", children: ["amount", "count"] },
+      amount,
+      { ...amount, id: "count", label: "Count", input: "number" },
+    ]), {}, { numberEdit }));
+    await app.type(box, "1.500");
+    await app.clear("id:s:count");
+    await app.type("id:s:count", "2");
+    await app.press(submit);
+    expect(edits(app).filter((edit) => "input" in (edit as object))).toEqual([
+      { input: "money" }, { input: "number" },
+    ]);
+    expect(sentActions(app)[0]?.context).toEqual({ amount: "2" });
+  });
+
   test("an outside write of the same text drops its edit and error", async () => {
     const app = await form({ draft: true });
     await app.type(box, "1.500");
