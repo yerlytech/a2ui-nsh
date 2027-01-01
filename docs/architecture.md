@@ -91,6 +91,30 @@ One TSX codebase renders across `nsh`'s headless engine, macOS AppKit (`--target
 - **Minimal `nsh` capabilities:** `nsh.json` and `examples/erp-customers/nsh.json` grant only `"capabilities": { "host": ["a2ui.*"] }`. `"audio": true` and `capabilities.network` remain opt-in (`src/renderer/media_test_harness/` isolates granted-media tests); unauthorized `fetch`, `fs`, `openUrl`, audio, and non-`a2ui.*` host messages fail closed with `ERR_ACCESS_DENIED` (verified by `src/renderer/sandbox.test.tsx`, `src/catalog/basic/AudioPlayer.test.tsx`, and `tests/conformance/c6_sandbox.suite.ts`), and `Video` / `AudioPlayer` render degraded status cards instead of crashing.
 - **QuickJS hardening:** Release bytecode builds (`just build`) run inside `nsh`'s hardened QuickJS VM (`eval`/`Function` disabled, frozen prototypes, 256 MB heap, 2 s per-call CPU budget, 200,000 node limit).
 
+## nsh 0.12.0
+
+The [release notes](https://github.com/longbridge/nsh/releases/tag/v0.12.0)
+change resize handles to `splitter` (#9013). The renderer now accepts it in
+the exhaustive role map. No resize-handle selector needed changing.
+
+Checks on 0.12.0 (`7b4d3a7`, 2027-01-02) for changes that overlap the gaps below:
+
+- Layout and slot forwarding changed. Headless, a horizontal List still has
+  zero height without an explicit height, while Scroll fits the 40-point
+  cells. An inner button press still leaves the outer press handler silent.
+  Keep the Scroll and Modal trigger context (8).
+- The host accessibility probe still finds no direct description on Slider,
+  DatePicker or TimeField. Their described-by references work (1). The macOS
+  live-region fix (#8695) matches the existing platform policy. Screen reader
+  speech was not tested.
+- Picker restoration and hour stepping changed. The headless picker probes
+  still reject zone suffixes (9). Controlled Input now reapplies its value on
+  signal writes. The field and number-edit tests pass with synchronous drafts.
+- SVG sizing changed (#8859). On the macOS TUI host the SVG and PNG probe
+  reported 232×232 and 1×1 respectively. Neither reported a load headless.
+  Native media source support and web host restrictions do not change the
+  renderer's URL policy or address the web poster issues (13).
+
 ## Measured `nsh` Gaps & Mitigations
 
 **Re-measured on `nsh 0.11.1 (9b9260c)` beside 0.10.1 (b799cb0), 2026-12-26, on Linux x86_64** with small probe apps, headless and with `--target tui`, `web` (Chrome 159) and `linux`: items 4, 5, 6, 8, 10, 11, 13, 14, 15 and 16 say below what was measured. No open gap closed between the two versions; the startup warning (5, 10) was already gone on 0.10.1. Items 1 and 3, whose text below still names older versions, give the same result on 0.11.1: `Slider`, `DatePicker` and `TimeField` keep the description and the invalid state on the role-less outer box (accessibility tree and web DOM), and `app.accessibility()` has no live-region or hidden field. New since 0.11.0: `RadioGroup` takes `invalid` and puts it on every `Radio`, which this library does not use yet. For items 7 and 12 only the generated types were compared (no change). Not re-measured: 2 (what a screen reader says), 17, 18 (needs phones), the time bounds in 9, and packaging and the button label in 14. macOS and Windows were not available.
