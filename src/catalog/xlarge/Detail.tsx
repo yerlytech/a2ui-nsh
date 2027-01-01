@@ -143,6 +143,7 @@ export function createXlargeDetail(
         unwrapBinding(skipEmptyProp()) === true,
         options.translate,
         update() !== undefined,
+        options.localInstant,
       ),
     );
 

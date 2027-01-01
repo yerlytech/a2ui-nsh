@@ -229,7 +229,7 @@ export function createXlargeTable(
       const text =
         column.format === "range"
           ? formatRange(value, column.until !== undefined ? row[column.until] : undefined)
-          : formatCell(value, column, options.translate);
+          : formatCell(value, column, options.translate, options.localInstant);
       const shown = appendUnit(
         text,
         column.unitField !== undefined ? row[column.unitField] : undefined,
@@ -239,7 +239,7 @@ export function createXlargeTable(
         text: shown,
         below:
           column.below !== undefined
-            ? formatCell(row[column.below], {}, options.translate)
+            ? formatCell(row[column.below], {}, options.translate, options.localInstant)
             : "",
         ...(tone !== undefined ? { tone } : {}),
       };

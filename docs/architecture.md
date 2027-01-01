@@ -91,6 +91,32 @@ One TSX codebase renders across `nsh`'s headless engine, macOS AppKit (`--target
 - **Minimal `nsh` capabilities:** `nsh.json` and `examples/erp-customers/nsh.json` grant only `"capabilities": { "host": ["a2ui.*"] }`. `"audio": true` and `capabilities.network` remain opt-in (`src/renderer/media_test_harness/` isolates granted-media tests); unauthorized `fetch`, `fs`, `openUrl`, audio, and non-`a2ui.*` host messages fail closed with `ERR_ACCESS_DENIED` (verified by `src/renderer/sandbox.test.tsx`, `src/catalog/basic/AudioPlayer.test.tsx`, and `tests/conformance/c6_sandbox.suite.ts`), and `Video` / `AudioPlayer` render degraded status cards instead of crashing.
 - **QuickJS hardening:** Release bytecode builds (`just build`) run inside `nsh`'s hardened QuickJS VM (`eval`/`Function` disabled, frozen prototypes, 256 MB heap, 2 s per-call CPU budget, 200,000 node limit).
 
+## Workspace time in xlarge
+
+Pass the workspace's IANA name when registering the catalog.
+
+```ts
+registerXlargeCatalogComponents(registry, { translate, timeZone: "Europe/Istanbul" });
+```
+
+Include the zones the app supports in its own `nsh.json`, for example
+`"timeZones": ["Europe/Istanbul", "Europe/Berlin"]`. The root manifest
+includes both for the tests. On nsh 0.12.0, `Intl.DateTimeFormat` with
+`formatToParts` worked in the headless iOS, Android and macOS profiles and
+on the macOS TUI host. In the headless profiles the device zone (Istanbul)
+worked without a manifest entry. Berlin threw `RangeError` until listed.
+With the entry, Berlin went from 01:59 to 03:00 on March 29, 2026 and from
+02:59 to 02:00 on October 25. These were JavaScript probes, with no phone
+or simulator connected.
+
+Only a full date and time with `Z` or an offset identifies an instant.
+The renderer uses the local day for dates and month-day labels. It uses
+the local minute for times, including message parameters and individual
+help spans. Calendar items with a zoned `start` use its local day and time,
+otherwise they keep the supplied `day` and `time`. A missing or unavailable
+zone preserves the old display. Bindings, action contexts and untouched
+form values retain the server strings. An edit still sends the value typed.
+
 ## nsh 0.12.0
 
 The [release notes](https://github.com/longbridge/nsh/releases/tag/v0.12.0)

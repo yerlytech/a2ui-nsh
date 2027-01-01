@@ -30,7 +30,10 @@ components: the four its `crm.deals` screen uses (`Card`, `Field`, `Form`,
 `Confirm`, `Preview`, `Columns`, `Detail`, `Metric`, `ChequeLeaf`,
 `Wizard`, `Steps`, `Arrange`, `Chart`, `Calendar`, and `Conversation`.
 Register them with `registerXlargeCatalogComponents(registry, { translate })` and register
-xlarge's catalog definition on the store. A host can call the exported pure
+xlarge's catalog definition on the store. To show instants in the workspace's
+[time zone](docs/architecture.md#workspace-time-in-xlarge), add `timeZone` to
+the registration options and list supported zones in the app's `nsh.json`.
+A host can call the exported pure
 `xlargePageTitle(root, model, translate)` function to name its navigation title
 as xlarge's web client does: a non-empty value at the root's `heading` path wins
 (with `headingPrefix` translation when present), followed by `title ?? pageTitle`
